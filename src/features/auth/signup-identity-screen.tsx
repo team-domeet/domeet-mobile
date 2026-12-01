@@ -5,7 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { IdentityVerificationWindow, supportsIdentityVerification } from './identity-verification-window';
 import { LoginDestinationScreen } from './login-destination-screen';
-import { confirmIdentityVerification, startIdentityVerification, type IdentityAttempt, type IdentityConfirmation } from './signup-identity-api';
+import { signupRoutes } from './login-preview';
+import { confirmIdentityVerification, startIdentityVerification, type IdentityAttempt } from './signup-identity-api';
 import { useSignupSession } from './signup-session';
 
 const messages = {
@@ -13,6 +14,10 @@ const messages = {
   expired: '인증 시도가 만료됐어요. 본인인증을 다시 시작해 주세요.',
   incomplete: '인증이 아직 확인되지 않았어요. 결과를 다시 확인해 주세요.',
   conflict: '현재 가입 상태를 확인할 수 없어요. 로그인 화면에서 다시 시작해 주세요.',
+  birthDateInvalid: '본인인증에서 생년월일을 확인할 수 없어요. 본인인증을 다시 시작해 주세요.',
+  ageNotEligible: '연 나이 19세 이상부터 가입할 수 있어요.',
+  ciMissing: '중복 가입 여부를 확인할 수 없어요. 다른 인증 수단으로 다시 시도해 주세요.',
+  duplicateIdentity: '이미 가입한 계정이 있어요. 기존 계정으로 로그인해 주세요.',
   unavailable: '지금은 본인인증을 처리할 수 없어요. 잠시 후 다시 시도해 주세요.',
   network: '서버에 연결할 수 없어요. 연결을 확인하고 다시 시도해 주세요.',
   cancelled: '본인인증을 취소했어요. 다시 시작할 수 있어요.',
@@ -23,7 +28,6 @@ export function SignupIdentityScreen() {
   const { session, setSession } = useSignupSession();
   const [windowAttempt, setWindowAttempt] = useState<IdentityAttempt | null>(null);
   const [confirmationAttempt, setConfirmationAttempt] = useState<IdentityAttempt | null>(null);
-  const [confirmation, setConfirmation] = useState<IdentityConfirmation | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<keyof typeof messages | null>(null);
   const request = useRef<AbortController | null>(null);
@@ -44,6 +48,7 @@ export function SignupIdentityScreen() {
 
   const sessionExpiresAt = session.expiresAt;
   const token = session.token;
+  const signupBlocked = message === 'ageNotEligible' || message === 'duplicateIdentity';
 
   async function verify(attemptToConfirm?: IdentityAttempt) {
     if (request.current || activeWindow.current) return;
@@ -74,7 +79,16 @@ export function SignupIdentityScreen() {
       if (result.error === 'invalidToken') {
         setSession(null);
       } else {
-        if (result.error === 'expired' || result.error === 'conflict') setConfirmationAttempt(null);
+        switch (result.error) {
+          case 'expired':
+          case 'conflict':
+          case 'birthDateInvalid':
+          case 'ageNotEligible':
+          case 'ciMissing':
+          case 'duplicateIdentity':
+            setConfirmationAttempt(null);
+            break;
+        }
         setMessage(result.error);
       }
       return;
@@ -88,8 +102,7 @@ export function SignupIdentityScreen() {
       activeWindow.current = result.data;
       setWindowAttempt(result.data);
     } else {
-      setConfirmationAttempt(null);
-      setConfirmation(result.data);
+      router.replace({ pathname: '/signup/[step]', params: { step: signupRoutes[result.data.nextStep] } });
     }
   }
 
@@ -106,13 +119,7 @@ export function SignupIdentityScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Text accessibilityRole="header" style={styles.title}>본인 인증</Text>
         <Text style={styles.description}>KG이니시스 테스트 채널에서 휴대폰 본인인증을 진행해요.</Text>
-        {confirmation ? (
-          <>
-            <Text accessibilityRole="alert" style={styles.title}>본인인증 확인 완료</Text>
-            <Text style={styles.description}>생년월일 제공 여부 {confirmation.birthDateAvailable ? '제공됨' : '제공되지 않음'}</Text>
-            <Text style={styles.description}>중복 가입 확인용 식별자 제공 여부 {confirmation.ciAvailable ? '제공됨' : '제공되지 않음'}</Text>
-          </>
-        ) : (
+        {!signupBlocked && (
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ disabled: busy, busy }}
