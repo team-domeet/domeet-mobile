@@ -7,8 +7,10 @@ export type IdentityAttempt = {
   expiresAt: number;
 };
 
-export type IdentityConfirmation = { birthDateAvailable: boolean; ciAvailable: boolean };
-type IdentityError = 'configuration' | 'invalidToken' | 'expired' | 'incomplete' | 'conflict' | 'unavailable' | 'network';
+type IdentityConfirmation = { nextStep: 'PROFILE' };
+type IdentityError =
+  | 'configuration' | 'invalidToken' | 'expired' | 'incomplete' | 'conflict' | 'unavailable' | 'network'
+  | 'birthDateInvalid' | 'ageNotEligible' | 'ciMissing' | 'duplicateIdentity';
 type IdentityResult<T> = { ok: true; data: T } | { ok: false; error: IdentityError };
 
 function parseAttempt(body: unknown): IdentityAttempt | null {
@@ -30,7 +32,8 @@ function parseConfirmation(body: unknown): IdentityConfirmation | null {
   if (!body || typeof body !== 'object' || !('status' in body) || body.status !== 'VERIFIED') return null;
   if (!('birthDateAvailable' in body) || typeof body.birthDateAvailable !== 'boolean') return null;
   if (!('ciAvailable' in body) || typeof body.ciAvailable !== 'boolean') return null;
-  return { birthDateAvailable: body.birthDateAvailable, ciAvailable: body.ciAvailable };
+  if (!('nextStep' in body) || body.nextStep !== 'PROFILE') return null;
+  return { nextStep: body.nextStep };
 }
 
 async function requestIdentity<T>(
@@ -62,9 +65,15 @@ async function requestIdentity<T>(
       return { ok: false, error: 'expired' };
     }
     if (response.status === 409) {
+      if (code === 'SIGNUP_IDENTITY_DUPLICATE') return { ok: false, error: 'duplicateIdentity' };
       if (code === 'IDENTITY_VERIFICATION_ATTEMPT_EXPIRED') return { ok: false, error: 'expired' };
       if (code === 'IDENTITY_VERIFICATION_NOT_COMPLETED') return { ok: false, error: 'incomplete' };
       return { ok: false, error: 'conflict' };
+    }
+    if (response.status === 422) {
+      if (code === 'IDENTITY_BIRTH_DATE_INVALID') return { ok: false, error: 'birthDateInvalid' };
+      if (code === 'SIGNUP_AGE_NOT_ELIGIBLE') return { ok: false, error: 'ageNotEligible' };
+      if (code === 'IDENTITY_CI_MISSING') return { ok: false, error: 'ciMissing' };
     }
     return { ok: false, error: 'unavailable' };
   } catch {
