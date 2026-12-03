@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { GoogleLoginFeedback, GoogleLoginSuccess } from './google-login-api';
 import { signInWithGoogle } from './google-sign-in';
 import { loginScenarios, previewSuccess, signupRoutes, type LoginScenario } from './login-preview';
+import { useMemberSession } from './member-session';
 import { useSignupSession } from './signup-session';
 
 const providers = [
@@ -43,11 +44,13 @@ const feedbackMessages = {
   network: '서버에 연결할 수 없어요. 연결을 확인하고 다시 시도해 주세요.',
   restricted: '현재 이 계정은 서비스를 이용할 수 없어요.',
   serverUnavailable: '지금은 서버에서 로그인을 처리할 수 없어요.',
+  sessionStorage: '이 기기에 로그인 정보를 저장하지 못했어요. 다시 시도해 주세요.',
   unavailable: '이 로그인 방식은 준비 중이에요.',
-} satisfies Record<GoogleLoginFeedback | 'unavailable', string>;
+} satisfies Record<GoogleLoginFeedback | 'sessionStorage' | 'unavailable', string>;
 
 export function LoginScreen() {
   const { setSession } = useSignupSession();
+  const { startSession, startPreviewSession } = useMemberSession();
   const [choosingScenario, setChoosingScenario] = useState(false);
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<keyof typeof feedbackMessages | null>(null);
@@ -58,8 +61,18 @@ export function LoginScreen() {
     if (pendingTimer.current !== null) clearTimeout(pendingTimer.current);
   }, []);
 
-  function openGoogleLoginDestination(outcome: GoogleLoginSuccess | (typeof previewSuccess)[keyof typeof previewSuccess]) {
+  async function openGoogleLoginDestination(outcome: GoogleLoginSuccess | (typeof previewSuccess)[keyof typeof previewSuccess]) {
     if (outcome.result === 'LOGGED_IN') {
+      if ('accessToken' in outcome) {
+        try {
+          await startSession(outcome);
+        } catch {
+          setFeedback('sessionStorage');
+          return;
+        }
+      } else {
+        startPreviewSession();
+      }
       setSession(null);
       router.replace('/home');
       return;
@@ -88,7 +101,7 @@ export function LoginScreen() {
       } else if (scenario === 'restricted' || scenario === 'temporary') {
         router.push({ pathname: '/login-preview', params: { step: scenario } });
       } else {
-        openGoogleLoginDestination(previewSuccess[scenario]);
+        void openGoogleLoginDestination(previewSuccess[scenario]);
       }
     }, 450);
   }
@@ -111,7 +124,7 @@ export function LoginScreen() {
     try {
       const result = await signInWithGoogle();
       if (typeof result === 'object') {
-        openGoogleLoginDestination(result);
+        await openGoogleLoginDestination(result);
       } else if (result !== 'cancelled') {
         setFeedback(result);
       }
@@ -179,7 +192,7 @@ export function LoginScreen() {
               <Text accessibilityRole="alert" style={styles.feedbackText}>
                 {feedbackMessages[feedback]}
               </Text>
-              {(feedback === 'failure' || feedback === 'network' || feedback === 'serverUnavailable') && (
+              {(feedback === 'failure' || feedback === 'network' || feedback === 'serverUnavailable' || feedback === 'sessionStorage') && (
                 <Pressable accessibilityRole="button" hitSlop={8} onPress={() => signIn('google')}>
                   <Text style={styles.retry}>다시 시도</Text>
                 </Pressable>
