@@ -1,7 +1,7 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
 
-import { LoginDestinationScreen } from '@/features/auth/login-destination-screen';
-import { isSignupDestination, signupDestinations } from '@/features/auth/login-preview';
+import { isSignupDestination } from '@/features/auth/login-preview';
+import { SignupCompletionScreen } from '@/features/auth/signup-completion-screen';
 import { SignupTermsScreen } from '@/features/auth/signup-terms-screen';
 import { SignupIdentityScreen } from '@/features/auth/signup-identity-screen';
 
@@ -11,5 +11,5 @@ export default function SignupStepScreen() {
   if (step === 'terms') return <SignupTermsScreen />;
   if (step === 'identity') return <SignupIdentityScreen />;
 
-  return <LoginDestinationScreen {...signupDestinations[step]} />;
+  return <SignupCompletionScreen key={step} step={step} />;
 }

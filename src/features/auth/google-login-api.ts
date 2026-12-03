@@ -9,7 +9,7 @@ export type GoogleLoginFeedback =
   | 'restricted'
   | 'serverUnavailable';
 
-export type SignupNextStep = 'TERMS' | 'IDENTITY_VERIFICATION' | 'PROFILE';
+export type SignupNextStep = 'TERMS' | 'IDENTITY_VERIFICATION' | 'PROFILE' | 'INTERESTS';
 
 export type GoogleLoginSuccess =
   | { result: 'LOGGED_IN' }
@@ -42,7 +42,8 @@ export function parseGoogleLoginSuccess(body: unknown, requestStartedAt: number)
     body.result === 'SIGNUP_REQUIRED' &&
     'signupToken' in body && hasValue(body.signupToken) &&
     'nextStep' in body &&
-    (body.nextStep === 'TERMS' || body.nextStep === 'IDENTITY_VERIFICATION' || body.nextStep === 'PROFILE')
+    (body.nextStep === 'TERMS' || body.nextStep === 'IDENTITY_VERIFICATION' ||
+      body.nextStep === 'PROFILE' || body.nextStep === 'INTERESTS')
   ) {
     return {
       result: 'SIGNUP_REQUIRED',
