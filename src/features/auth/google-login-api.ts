@@ -12,7 +12,7 @@ export type GoogleLoginFeedback =
 export type SignupNextStep = 'TERMS' | 'IDENTITY_VERIFICATION' | 'PROFILE' | 'INTERESTS';
 
 export type GoogleLoginSuccess =
-  | { result: 'LOGGED_IN' }
+  | { result: 'LOGGED_IN'; accessToken: string; refreshToken: string; expiresAt: number }
   | { result: 'SIGNUP_REQUIRED'; nextStep: SignupNextStep; signupToken: string; expiresAt: number };
 
 export type GoogleLoginOutcome = GoogleLoginFeedback | GoogleLoginSuccess | 'cancelled';
@@ -33,9 +33,15 @@ export function parseGoogleLoginSuccess(body: unknown, requestStartedAt: number)
     'accessTokenExpiresIn' in body &&
     typeof body.accessTokenExpiresIn === 'number' &&
     Number.isInteger(body.accessTokenExpiresIn) &&
-    body.accessTokenExpiresIn > 0
+    body.accessTokenExpiresIn > 0 &&
+    body.accessTokenExpiresIn <= Math.floor(2_147_483_647 / 1000)
   ) {
-    return { result: 'LOGGED_IN' };
+    return {
+      result: 'LOGGED_IN',
+      accessToken: body.accessToken,
+      refreshToken: body.refreshToken,
+      expiresAt: requestStartedAt + body.accessTokenExpiresIn * 1000,
+    };
   }
 
   if (
