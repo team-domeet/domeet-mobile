@@ -4,12 +4,14 @@ export const signupRoutes = {
   TERMS: 'terms',
   IDENTITY_VERIFICATION: 'identity',
   PROFILE: 'profile',
+  INTERESTS: 'interests',
 } as const satisfies Record<SignupNextStep, string>;
 
 export const signupDestinations = {
   terms: { title: '이용약관', description: '이용약관 확인부터 가입을 시작해요.' },
   identity: { title: '본인 인증', description: '아직 완료하지 않은 본인 인증을 이어서 진행해요.' },
   profile: { title: '프로필 설정', description: '아직 완료하지 않은 프로필 설정을 이어서 진행해요.' },
+  interests: { title: '관심사 선택', description: '아직 완료하지 않은 관심사 선택을 이어서 진행해요.' },
 } satisfies Record<(typeof signupRoutes)[SignupNextStep], { title: string; description: string }>;
 
 export function isSignupDestination(value: unknown): value is keyof typeof signupDestinations {
