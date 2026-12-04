@@ -1,54 +1,91 @@
 import * as SecureStore from 'expo-secure-store';
-import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react';
-import { AppState } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
+import { AppState, Platform } from 'react-native';
 
-import type { GoogleLoginSuccess } from './google-login-api';
+import { refreshMemberTokens, type MemberTokens } from './member-token-api';
 
 type MemberSession =
   | { type: 'authenticated'; accessToken: string; expiresAt: number }
   | { type: 'preview' };
 
-type MemberLogin = Extract<GoogleLoginSuccess, { result: 'LOGGED_IN' }>;
-
 const refreshTokenKey = 'domeet.member.refreshToken';
+const storageOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 const MemberSessionContext = createContext<{
   session: MemberSession | null;
-  startSession: (login: MemberLogin) => Promise<void>;
+  refreshStatus: 'pending' | 'failed' | 'idle';
+  refreshSession: () => Promise<void>;
+  startSession: (login: MemberTokens) => Promise<void>;
   startPreviewSession: () => void;
 } | null>(null);
 
 export function MemberSessionProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<MemberSession | null>(null);
+  const [refreshStatus, setRefreshStatus] = useState<'pending' | 'failed' | 'idle'>(
+    Platform.OS === 'web' ? 'idle' : 'pending',
+  );
+  const refreshRequest = useRef<Promise<void> | null>(null);
+  const rotatedTokens = useRef<MemberTokens | null>(null);
+
+  const startSession = useCallback(async ({ accessToken, refreshToken, expiresAt }: MemberTokens) => {
+    if (expiresAt <= Date.now()) throw new Error('Access token expired');
+    await SecureStore.setItemAsync(refreshTokenKey, refreshToken, storageOptions);
+    setSession({ type: 'authenticated', accessToken, expiresAt });
+  }, []);
+
+  const refreshSession = useCallback(() => {
+    if (refreshRequest.current) return refreshRequest.current;
+    const request = Promise.resolve().then(async () => {
+      setRefreshStatus('pending');
+      setSession(null);
+      try {
+        // The server has already rotated the token if only the local write failed.
+        const storedToken = rotatedTokens.current?.refreshToken ?? await SecureStore.getItemAsync(refreshTokenKey, storageOptions);
+        if (!storedToken) {
+          setRefreshStatus('idle');
+          return;
+        }
+        const pending = rotatedTokens.current;
+        const result = pending && pending.expiresAt > Date.now() ? pending : await refreshMemberTokens(storedToken);
+        if (result === 'rejected') {
+          await SecureStore.deleteItemAsync(refreshTokenKey, storageOptions);
+        } else {
+          rotatedTokens.current = result;
+          await startSession(result);
+        }
+        rotatedTokens.current = null;
+        setRefreshStatus('idle');
+      } catch {
+        setRefreshStatus('failed');
+      } finally {
+        refreshRequest.current = null;
+      }
+    });
+    refreshRequest.current = request;
+    return request;
+  }, [startSession]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') void refreshSession();
+  }, [refreshSession]);
 
   useEffect(() => {
     if (session?.type !== 'authenticated') return;
-    function expireSession() {
-      setSession((current) => current === session ? null : current);
-    }
-    const timer = setTimeout(expireSession, Math.max(0, session.expiresAt - Date.now()));
+    const timer = setTimeout(() => void refreshSession(), Math.max(0, session.expiresAt - Date.now()));
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active' && session.expiresAt <= Date.now()) expireSession();
+      if (state === 'active' && session.expiresAt <= Date.now()) void refreshSession();
     });
     return () => {
       clearTimeout(timer);
       subscription.remove();
     };
-  }, [session]);
-
-  async function startSession({ accessToken, refreshToken, expiresAt }: MemberLogin) {
-    if (expiresAt <= Date.now()) throw new Error('Access token expired');
-    await SecureStore.setItemAsync(refreshTokenKey, refreshToken, {
-      keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-    });
-    setSession({ type: 'authenticated', accessToken, expiresAt });
-  }
+  }, [refreshSession, session]);
 
   function startPreviewSession() {
     setSession({ type: 'preview' });
   }
 
   return (
-    <MemberSessionContext.Provider value={{ session, startSession, startPreviewSession }}>
+    <MemberSessionContext.Provider value={{ session, refreshStatus, refreshSession, startSession, startPreviewSession }}>
       {children}
     </MemberSessionContext.Provider>
   );

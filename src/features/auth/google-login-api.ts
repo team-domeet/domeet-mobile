@@ -1,4 +1,5 @@
 import { getAuthEndpoint } from './auth-endpoint';
+import { parseMemberTokens, type MemberTokens } from './member-token-api';
 
 export type GoogleLoginFeedback =
   | 'buildRequired'
@@ -12,7 +13,7 @@ export type GoogleLoginFeedback =
 export type SignupNextStep = 'TERMS' | 'IDENTITY_VERIFICATION' | 'PROFILE' | 'INTERESTS';
 
 export type GoogleLoginSuccess =
-  | { result: 'LOGGED_IN'; accessToken: string; refreshToken: string; expiresAt: number }
+  | ({ result: 'LOGGED_IN' } & MemberTokens)
   | { result: 'SIGNUP_REQUIRED'; nextStep: SignupNextStep; signupToken: string; expiresAt: number };
 
 export type GoogleLoginOutcome = GoogleLoginFeedback | GoogleLoginSuccess | 'cancelled';
@@ -26,22 +27,9 @@ const signupTokenLifetimeMs = 15 * 60 * 1000;
 export function parseGoogleLoginSuccess(body: unknown, requestStartedAt: number): GoogleLoginSuccess | null {
   if (!body || typeof body !== 'object' || !('result' in body)) return null;
 
-  if (
-    body.result === 'LOGGED_IN' &&
-    'accessToken' in body && hasValue(body.accessToken) &&
-    'refreshToken' in body && hasValue(body.refreshToken) &&
-    'accessTokenExpiresIn' in body &&
-    typeof body.accessTokenExpiresIn === 'number' &&
-    Number.isInteger(body.accessTokenExpiresIn) &&
-    body.accessTokenExpiresIn > 0 &&
-    body.accessTokenExpiresIn <= Math.floor(2_147_483_647 / 1000)
-  ) {
-    return {
-      result: 'LOGGED_IN',
-      accessToken: body.accessToken,
-      refreshToken: body.refreshToken,
-      expiresAt: requestStartedAt + body.accessTokenExpiresIn * 1000,
-    };
+  if (body.result === 'LOGGED_IN') {
+    const tokens = parseMemberTokens(body, requestStartedAt);
+    return tokens ? { result: 'LOGGED_IN', ...tokens } : null;
   }
 
   if (
