@@ -72,9 +72,9 @@ export function LoginScreen() {
         }
       } else {
         startPreviewSession();
+        router.replace('/home');
       }
       setSession(null);
-      router.replace('/home');
       return;
     }
 

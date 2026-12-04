@@ -1,0 +1,45 @@
+import { getAuthEndpoint } from './auth-endpoint';
+
+export function parseMemberTokens(body: object, requestStartedAt: number) {
+  if (
+    !('accessToken' in body) || typeof body.accessToken !== 'string' || !body.accessToken.trim() ||
+    !('refreshToken' in body) || typeof body.refreshToken !== 'string' || !body.refreshToken.trim() ||
+    !('accessTokenExpiresIn' in body) || typeof body.accessTokenExpiresIn !== 'number' ||
+    !Number.isInteger(body.accessTokenExpiresIn) || body.accessTokenExpiresIn <= 0 ||
+    body.accessTokenExpiresIn > Math.floor(2_147_483_647 / 1000)
+  ) return null;
+
+  return {
+    accessToken: body.accessToken,
+    refreshToken: body.refreshToken,
+    expiresAt: requestStartedAt + body.accessTokenExpiresIn * 1000,
+  };
+}
+
+export type MemberTokens = NonNullable<ReturnType<typeof parseMemberTokens>>;
+
+export async function refreshMemberTokens(refreshToken: string): Promise<MemberTokens | 'rejected'> {
+  const endpoint = getAuthEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, 'token-refreshes');
+  if (!endpoint) throw new Error('Missing refresh endpoint');
+  const startedAt = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12_000);
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+      redirect: 'error',
+      signal: controller.signal,
+    });
+    if (response.status === 401) return 'rejected';
+    if (response.status === 200) {
+      const body: unknown = await response.json();
+      const tokens = body && typeof body === 'object' ? parseMemberTokens(body, startedAt) : null;
+      if (tokens) return tokens;
+    }
+    throw new Error('Session refresh unavailable');
+  } finally {
+    clearTimeout(timer);
+  }
+}
