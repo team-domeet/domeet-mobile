@@ -2,7 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import { refreshMemberTokens, type MemberTokens } from './member-token-api';
+import { logoutMember, refreshMemberTokens, type MemberTokens } from './member-token-api';
 
 type MemberSession =
   | { type: 'authenticated'; accessToken: string; expiresAt: number }
@@ -16,6 +16,8 @@ const MemberSessionContext = createContext<{
   refreshSession: () => Promise<void>;
   startSession: (login: MemberTokens) => Promise<void>;
   startPreviewSession: () => void;
+  logout: () => Promise<void>;
+  loggingOut: boolean;
 } | null>(null);
 
 export function MemberSessionProvider({ children }: PropsWithChildren) {
@@ -25,6 +27,8 @@ export function MemberSessionProvider({ children }: PropsWithChildren) {
   );
   const refreshRequest = useRef<Promise<void> | null>(null);
   const rotatedTokens = useRef<MemberTokens | null>(null);
+  const logoutRequest = useRef<Promise<void> | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const startSession = useCallback(async ({ accessToken, refreshToken, expiresAt }: MemberTokens) => {
     if (expiresAt <= Date.now()) throw new Error('Access token expired');
@@ -33,6 +37,7 @@ export function MemberSessionProvider({ children }: PropsWithChildren) {
   }, []);
 
   const refreshSession = useCallback(() => {
+    if (logoutRequest.current) return logoutRequest.current.catch(() => {});
     if (refreshRequest.current) return refreshRequest.current;
     const request = Promise.resolve().then(async () => {
       setRefreshStatus('pending');
@@ -69,7 +74,7 @@ export function MemberSessionProvider({ children }: PropsWithChildren) {
   }, [refreshSession]);
 
   useEffect(() => {
-    if (session?.type !== 'authenticated') return;
+    if (session?.type !== 'authenticated' || loggingOut) return;
     const timer = setTimeout(() => void refreshSession(), Math.max(0, session.expiresAt - Date.now()));
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active' && session.expiresAt <= Date.now()) void refreshSession();
@@ -78,14 +83,39 @@ export function MemberSessionProvider({ children }: PropsWithChildren) {
       clearTimeout(timer);
       subscription.remove();
     };
-  }, [refreshSession, session]);
+  }, [loggingOut, refreshSession, session]);
+
+  function logout() {
+    if (logoutRequest.current) return logoutRequest.current;
+    if (refreshRequest.current) return Promise.reject(new Error('Session refresh in progress'));
+    if (!session) return Promise.resolve();
+
+    const request = Promise.resolve().then(async () => {
+      setLoggingOut(true);
+      try {
+        if (session.type === 'authenticated') {
+          await logoutMember(session.accessToken);
+          await SecureStore.deleteItemAsync(refreshTokenKey, storageOptions);
+        }
+        rotatedTokens.current = null;
+        setSession(null);
+      } finally {
+        logoutRequest.current = null;
+        setLoggingOut(false);
+      }
+    });
+    logoutRequest.current = request;
+    return request;
+  }
 
   function startPreviewSession() {
     setSession({ type: 'preview' });
   }
 
   return (
-    <MemberSessionContext.Provider value={{ session, refreshStatus, refreshSession, startSession, startPreviewSession }}>
+    <MemberSessionContext.Provider value={{
+      session, refreshStatus, refreshSession, startSession, startPreviewSession, logout, loggingOut,
+    }}>
       {children}
     </MemberSessionContext.Provider>
   );
