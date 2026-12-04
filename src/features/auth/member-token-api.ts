@@ -18,6 +18,25 @@ export function parseMemberTokens(body: object, requestStartedAt: number) {
 
 export type MemberTokens = NonNullable<ReturnType<typeof parseMemberTokens>>;
 
+export async function logoutMember(accessToken: string) {
+  const endpoint = getAuthEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, 'logouts');
+  if (!endpoint) throw new Error('Missing logout endpoint');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12_000);
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      redirect: 'error',
+      signal: controller.signal,
+    });
+    if (response.status === 204 || response.status === 401) return;
+    throw new Error('Logout unavailable');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function refreshMemberTokens(refreshToken: string): Promise<MemberTokens | 'rejected'> {
   const endpoint = getAuthEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, 'token-refreshes');
   if (!endpoint) throw new Error('Missing refresh endpoint');

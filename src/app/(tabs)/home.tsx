@@ -8,6 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { WebBadge } from '@/components/web-badge';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { CurrentSessionLogout } from '@/features/auth/current-session-logout';
 
 function getDevMenuHint() {
   if (Platform.OS === 'web') {
@@ -55,6 +56,7 @@ export default function HomeScreen() {
           />
         </ThemedView>
 
+        <CurrentSessionLogout />
         {Platform.OS === 'web' && <WebBadge />}
       </SafeAreaView>
     </ThemedView>
