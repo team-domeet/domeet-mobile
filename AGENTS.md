@@ -6,9 +6,9 @@
 
 ```sh
 pnpm install --frozen-lockfile      # 잠금 파일 기준 설치
-pnpm start                          # Expo 개발 서버
-pnpm android                        # Android 개발 서버 실행
-pnpm ios                            # iOS 개발 서버 실행
+pnpm start                          # Expo Router용 Metro 서버
+pnpm android                        # Community CLI Android 빌드 및 설치
+pnpm ios                            # Community CLI iOS 빌드 및 설치 (macOS)
 pnpm web                            # 웹 실행
 pnpm lint                           # Expo 린트
 pnpm exec tsc --noEmit              # TypeScript 타입 검사
@@ -34,7 +34,7 @@ pnpm dlx expo-doctor                 # 설정 및 의존성 진단
 - 화면과 `_layout.tsx`는 `src/app/`에 둔다. 이동과 라우트 파라미터에는 `expo-router`의 `Link`, `router`, `useLocalSearchParams` 등 해당 API를 사용한다. 컴포넌트·훅·API 호출·도메인 로직은 라우트 밖에 두고, 신규 기능에 별도 구조가 필요하면 `src/features/<기능>/`에 필요한 파일부터 추가한다. [Expo Router 문서](https://docs.expo.dev/router/introduction/)
 - 기존 공통 컴포넌트와 테마를 우선 재사용한다. 모바일 터치, 안전 영역, 키보드와 뒤로 가기 동작을 확인하고 플랫폼별 API는 지원 범위를 확인한다. 탐색·채팅 목록은 명세의 페이지네이션을 유지하고 로딩·빈 상태·오류·재시도를 처리한다.
 - Expo 권장 모듈을 우선 검토하고, 의존성은 `expo install`로 추가한다. 새 의존성의 도입 이유를 작업 결과에 기록한다. Expo Go에 포함되지 않은 네이티브 모듈은 개발 빌드로 검증한다.
-- `ios/`와 `android/`가 없는 CNG 프로젝트의 네이티브 변경은 `app.json`과 설정 플러그인으로 관리한다. 로컬 개발 빌드는 환경에 맞춰 `pnpm exec expo run:android` 또는 `pnpm exec expo run:ios`를 사용한다. 클라우드 빌드, 스토어 제출, OTA 업데이트는 설정과 작업 범위를 확인한 뒤 각각 `pnpm dlx eas-cli@latest build`, `submit`, `update`를 사용한다. [EAS 문서](https://docs.expo.dev/eas/)
+- 네이티브 설정은 `android/`와 `ios/`의 프로젝트 파일에서 관리한다. Metro를 `pnpm start`로 먼저 실행하고 별도 터미널에서 `pnpm android` 또는 `pnpm ios`로 개발 빌드를 설치한다. Expo Router의 Metro와 릴리스 번들링은 Expo CLI를 사용한다. [Expo Metro 설정](https://docs.expo.dev/versions/v58.0.0/config/metro/)
 
 ## 두밋 도메인에서 지킬 규칙
 
