@@ -1,7 +1,6 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -144,8 +143,8 @@ export function LoginScreen() {
             <View style={[styles.accent, styles.accentUp]} />
             <View style={[styles.accent, styles.accentRight]} />
           </View>
-          <Text style={styles.headline}>친구 그룹과 함께,</Text>
-          <Text style={styles.subtitle}>새로운 인연을 만나보세요</Text>
+          <Text style={styles.headline}>새로운 친구를 만나요</Text>
+          <Text style={styles.subtitle}>친구들과 함께 다른 모임을 만나요</Text>
         </View>
 
         <View style={styles.actions}>
@@ -199,10 +198,6 @@ export function LoginScreen() {
               )}
             </View>
           )}
-          <View style={styles.notice}>
-            <SymbolView accessible={false} name={{ ios: 'shield', android: 'shield', web: 'shield' }} size={15} tintColor="#69717D" />
-            <Text style={styles.noticeText}>본인 인증을 마친 그룹만 매칭에 참여해요</Text>
-          </View>
         </View>
       </ScrollView>
 
@@ -230,26 +225,24 @@ export function LoginScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#FFFFFF' },
-  content: { flexGrow: 1, alignItems: 'center', justifyContent: 'space-evenly', paddingHorizontal: 22, paddingVertical: 34, gap: 46 },
-  intro: { alignItems: 'center', gap: 6 },
-  wordmark: { position: 'relative', marginBottom: 24, paddingTop: 14 },
-  logo: { color: '#080808', fontSize: 68, fontWeight: '900', letterSpacing: -3 },
+  content: { flexGrow: 1, alignItems: 'center', paddingHorizontal: 24, paddingTop: 24, paddingBottom: 20 },
+  intro: { flexGrow: 1, width: '100%', maxWidth: 400, alignItems: 'center', justifyContent: 'center', paddingTop: 56, paddingBottom: 28 },
+  wordmark: { position: 'relative', marginBottom: 12, paddingTop: 14 },
+  logo: { color: '#080808', fontSize: 60, fontWeight: '900', letterSpacing: -3 },
   accent: { position: 'absolute', width: 21, height: 7, borderRadius: 4, backgroundColor: '#FF6100' },
   accentUp: { right: -12, top: 11, transform: [{ rotate: '-72deg' }] },
   accentRight: { right: -34, top: 24, transform: [{ rotate: '-26deg' }] },
-  headline: { color: '#151B28', textAlign: 'center', fontSize: 22, fontWeight: '700' },
-  subtitle: { color: '#434B5B', textAlign: 'center', fontSize: 20 },
+  headline: { color: '#151B28', textAlign: 'center', fontSize: 23, fontWeight: '700' },
+  subtitle: { maxWidth: 245, marginTop: 8, color: '#525D6D', textAlign: 'center', fontSize: 15, lineHeight: 22 },
   actions: { width: '100%', maxWidth: 400, gap: 10 },
-  providerList: { gap: 6 },
-  provider: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 9, paddingHorizontal: 12, paddingVertical: 6 },
+  providerList: { gap: 8 },
+  provider: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
   providerContent: { flexDirection: 'row', alignItems: 'center', gap: 14, width: '44%', minWidth: 140, maxWidth: '100%' },
   providerIcon: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
   providerLabel: { fontSize: 14, fontWeight: '700', flexShrink: 1 },
   providerLogo: { width: 16, height: 16 },
   appleLogo: { position: 'absolute', height: 42, width: 42 * (72 / 132) },
   pressed: { opacity: 0.72 },
-  notice: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 14 },
-  noticeText: { color: '#69717D', fontSize: 13, textAlign: 'center', flexShrink: 1 },
   feedback: { alignItems: 'center', gap: 8 },
   feedbackText: { textAlign: 'center', color: '#454D5C', fontSize: 14 },
   retry: { color: '#134C98', fontWeight: '700', paddingVertical: 8 },
