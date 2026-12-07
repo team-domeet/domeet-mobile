@@ -1,12 +1,16 @@
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { SignupColors } from '@/constants/theme';
 
 import { IdentityVerificationWindow, supportsIdentityVerification } from './identity-verification-window';
 import { LoginDestinationScreen } from './login-destination-screen';
 import { signupRoutes } from './login-preview';
 import { confirmIdentityVerification, startIdentityVerification, type IdentityAttempt } from './signup-identity-api';
+import { SignupPrimaryButton } from './signup-primary-button';
 import { useSignupSession } from './signup-session';
 
 const messages = {
@@ -24,7 +28,15 @@ const messages = {
   failed: '인증창에서 본인인증을 완료하지 못했어요. 다시 시작해 주세요.',
 };
 
+const verificationDetails = [
+  { icon: require('@/assets/images/auth/identity-age.svg'), title: '성인 여부 확인', description: '안전한 서비스 이용을 위해 연령을 확인해요.' },
+  { icon: require('@/assets/images/auth/identity-lock.svg'), title: '안전한 인증', description: '휴대폰 본인확인을 통해 인증해요.' },
+  { icon: require('@/assets/images/auth/identity-shield.svg'), title: '개인정보 보호', description: '가입에 필요한 본인확인 정보를 확인해요.' },
+];
+
 export function SignupIdentityScreen() {
+  const { height } = useWindowDimensions();
+  const { top, bottom } = useSafeAreaInsets();
   const { session, setSession } = useSignupSession();
   const [windowAttempt, setWindowAttempt] = useState<IdentityAttempt | null>(null);
   const [confirmationAttempt, setConfirmationAttempt] = useState<IdentityAttempt | null>(null);
@@ -42,17 +54,15 @@ export function SignupIdentityScreen() {
   if (!session) {
     return <LoginDestinationScreen title="Google 로그인이 필요해요" description="가입을 계속하려면 Google 계정을 다시 선택해 주세요." />;
   }
-  if (session.type === 'preview' || !supportsIdentityVerification) {
-    return <LoginDestinationScreen title="본인 인증" description="KG이니시스 본인인증 테스트는 Android 개발 빌드에서 진행해 주세요." />;
-  }
-
-  const sessionExpiresAt = session.expiresAt;
-  const token = session.token;
+  const canVerify = session.type !== 'preview' && supportsIdentityVerification;
   const signupBlocked = message === 'ageNotEligible' || message === 'duplicateIdentity';
+  const availableHeight = height - top - bottom;
+  const compact = availableHeight < 720;
+  const illustrationHeight = Math.min(194, Math.max(88, availableHeight - (canVerify ? 500 : 550)));
 
   async function verify(attemptToConfirm?: IdentityAttempt) {
-    if (request.current || activeWindow.current) return;
-    if (Date.now() >= sessionExpiresAt) {
+    if (!session || session.type === 'preview' || !canVerify || request.current || activeWindow.current) return;
+    if (Date.now() >= session.expiresAt) {
       setSession(null);
       return;
     }
@@ -69,8 +79,8 @@ export function SignupIdentityScreen() {
     setConfirmationAttempt(attemptToConfirm ?? null);
 
     const result = attemptToConfirm
-      ? await confirmIdentityVerification(token, attemptToConfirm.identityVerificationId, controller)
-      : await startIdentityVerification(token, controller);
+      ? await confirmIdentityVerification(session.token, attemptToConfirm.identityVerificationId, controller)
+      : await startIdentityVerification(session.token, controller);
 
     if (request.current !== controller) return;
     request.current = null;
@@ -117,30 +127,61 @@ export function SignupIdentityScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text accessibilityRole="header" style={styles.title}>본인 인증</Text>
-        <Text style={styles.description}>KG이니시스 테스트 채널에서 휴대폰 본인인증을 진행해요.</Text>
-        {!signupBlocked && (
+        <View style={styles.header}>
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: busy, busy }}
-            disabled={busy}
-            onPress={() => void verify(confirmationAttempt ?? undefined)}
-            style={[styles.primary, busy && styles.busy]}>
-            <Text style={styles.primaryLabel}>{busy ? '확인 중…' : confirmationAttempt ? '인증 결과 다시 확인' : '본인인증 시작'}</Text>
+            accessibilityLabel="로그인으로 돌아가기"
+            style={styles.back}
+            onPress={() => { setSession(null); router.dismissTo('/'); }}>
+            <View style={styles.backIcon} />
           </Pressable>
+          <Text accessibilityLabel="가입 4단계 중 2단계" style={styles.progress}>
+            <Text style={styles.currentStep}>2</Text> / 4
+          </Text>
+        </View>
+        <Text accessibilityRole="header" style={styles.title}>{'안전한 만남을 위해\n본인확인이 필요해요'}</Text>
+        <Text style={[styles.description, styles.intro]}>{'두밋은 성인만 이용할 수 있어요.\n휴대폰 본인확인을 통해 나이를 확인해 주세요.'}</Text>
+        <View style={[styles.illustrationArea, compact && styles.compactIllustrationArea]}>
+          <Image
+            accessible={false}
+            source={require('@/assets/images/auth/identity-phone.svg')}
+            contentFit="contain"
+            style={[styles.illustration, { height: illustrationHeight }]}
+          />
+        </View>
+        <View style={[styles.details, compact && styles.compactDetails]}>
+          {verificationDetails.map(({ icon, title, description }) => (
+            <View key={title} style={styles.detailRow}>
+              <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.detailBadge}>
+                <Image accessible={false} source={icon} contentFit="contain" style={styles.detailIcon} />
+              </View>
+              <View style={styles.detailText}>
+                <Text style={styles.detailTitle}>{title}</Text>
+                <Text style={styles.detailDescription}>{description}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+        {!canVerify && (
+          <Text style={styles.description}>
+            {session.type === 'preview' ? '미리보기에서는 화면을 확인할 수 있어요.' : '본인인증 테스트는 Android 개발 빌드에서 진행해 주세요.'}
+          </Text>
+        )}
+        {message && <Text accessibilityRole="alert" style={styles.description}>{messages[message]}</Text>}
+        {!signupBlocked && (
+          <SignupPrimaryButton
+            label={busy ? '확인 중…' : confirmationAttempt ? '인증 결과 다시 확인' : '본인확인 시작하기'}
+            disabled={!canVerify}
+            busy={busy}
+            onPress={() => void verify(confirmationAttempt ?? undefined)}
+            style={[styles.primary, compact && styles.compactPrimary]}
+          />
         )}
         {confirmationAttempt && !busy && (
           <Pressable accessibilityRole="button" onPress={() => void verify()} style={styles.back}>
             <Text style={styles.backLabel}>본인인증 다시 시작</Text>
           </Pressable>
         )}
-        {message && <Text accessibilityRole="alert" style={styles.description}>{messages[message]}</Text>}
-        <Pressable
-          accessibilityRole="button"
-          style={styles.back}
-          onPress={() => { setSession(null); router.dismissTo('/'); }}>
-          <Text style={styles.backLabel}>로그인으로 돌아가기</Text>
-        </Pressable>
       </ScrollView>
       {windowAttempt && (
         <IdentityVerificationWindow
@@ -155,13 +196,28 @@ export function SignupIdentityScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#FFFFFF' },
-  content: { width: '100%', maxWidth: 480, alignSelf: 'center', padding: 24, gap: 16 },
-  title: { color: '#151B28', fontSize: 26, fontWeight: '700' },
-  description: { color: '#525D6D', fontSize: 15, lineHeight: 23 },
-  primary: { minHeight: 48, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#17212E' },
-  primaryLabel: { color: '#FFFFFF', fontWeight: '700' },
-  busy: { opacity: 0.6 },
-  back: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
+  screen: { flex: 1, backgroundColor: SignupColors.background },
+  content: { flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 6, paddingBottom: 24 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 13 },
+  progress: { color: '#687587', fontSize: 15 },
+  currentStep: { color: SignupColors.accentText },
+  title: { color: '#151B28', fontSize: 27, lineHeight: 35, fontWeight: '700' },
+  description: { color: '#687181', fontSize: 14, lineHeight: 21, marginTop: 12 },
+  intro: { marginTop: 14 },
+  illustrationArea: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 16 },
+  compactIllustrationArea: { paddingVertical: 10 },
+  illustration: { width: '100%', maxWidth: 216 },
+  details: { padding: 15, gap: 24, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: '#E4E8EE', backgroundColor: '#FAFAFB' },
+  compactDetails: { paddingVertical: 12, gap: 12 },
+  detailRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  detailBadge: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FDEEEB' },
+  detailIcon: { width: 23, height: 23 },
+  detailText: { flex: 1, gap: 2 },
+  detailTitle: { color: '#151B28', fontSize: 15, fontWeight: '700' },
+  detailDescription: { color: '#525D6D', fontSize: 13, lineHeight: 19 },
+  primary: { marginTop: 22 },
+  compactPrimary: { marginTop: 14 },
+  back: { minHeight: 44, minWidth: 44, alignSelf: 'flex-start', justifyContent: 'center' },
+  backIcon: { width: 12, height: 12, marginLeft: 4, borderLeftWidth: 1.5, borderBottomWidth: 1.5, borderColor: '#151B28', transform: [{ rotate: '45deg' }] },
   backLabel: { color: '#304E74', fontWeight: '700' },
 });

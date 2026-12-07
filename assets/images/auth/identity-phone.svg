@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="216" height="212" viewBox="0 0 216 212">
+  <defs>
+    <radialGradient id="glow">
+      <stop stop-color="#FFC1B2" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#FFF9F7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="frame" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#FFE3DE"/>
+      <stop offset="1" stop-color="#FFB8A9"/>
+    </linearGradient>
+    <linearGradient id="shield" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#FFAB91"/>
+      <stop offset="1" stop-color="#FF6247"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="107" cy="168" rx="102" ry="43" fill="url(#glow)"/>
+  <path d="M44 58l10 10M31 83h15" stroke="#FFAD78" stroke-width="6" stroke-linecap="round"/>
+  <g transform="translate(86 7) skewX(-9)">
+    <rect x="5" y="4" width="100" height="186" rx="18" fill="#FFBAAB"/>
+    <rect width="100" height="186" rx="18" fill="url(#frame)"/>
+    <rect x="4" y="4" width="92" height="177" rx="14" fill="#FFF5F4"/>
+    <path d="M30 3h40v5a6 6 0 0 1-6 6H36a6 6 0 0 1-6-6z" fill="#FFDAD3"/>
+    <g transform="translate(0 10)">
+    <path d="M50 49c5 4 16 8 25 9a4 4 0 0 1 4 4v20c0 16-12 25-26 31a6 6 0 0 1-6 0C33 107 21 98 21 82V62a4 4 0 0 1 4-4c9-1 20-5 25-9z" fill="#FFD1C6" transform="translate(1 4)"/>
+    <path d="M50 49c5 4 16 8 25 9a4 4 0 0 1 4 4v20c0 16-12 25-26 31a6 6 0 0 1-6 0C33 107 21 98 21 82V62a4 4 0 0 1 4-4c9-1 20-5 25-9z" fill="url(#shield)"/>
+    <path d="m39 81 8 8 15-15" fill="none" stroke="#FFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>

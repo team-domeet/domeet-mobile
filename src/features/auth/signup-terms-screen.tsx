@@ -3,7 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SignupColors } from '@/constants/theme';
+
 import { LoginDestinationScreen } from './login-destination-screen';
+import { SignupPrimaryButton } from './signup-primary-button';
 import { useSignupSession } from './signup-session';
 import { signupTerms, type SignupTerm } from './signup-terms';
 import { submitSignupTerms, type SignupTermsResult } from './signup-terms-api';
@@ -77,14 +80,30 @@ export function SignupTermsScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Pressable accessibilityRole="button" disabled={submitting} onPress={() => { setSession(null); router.dismissTo('/'); }} style={styles.back}>
-          <Text style={styles.link}>로그인으로 돌아가기</Text>
-        </Pressable>
-        <Text accessibilityRole="header" style={styles.title}>약관에 동의해 주세요</Text>
-        <Text style={styles.secondary}>두밋 가입에 필요한 약관을 확인해 주세요. 현재 표시된 내용은 검토용 초안이에요.</Text>
+      <ScrollView contentContainerStyle={[styles.content, styles.signupContent]}>
+        <View style={styles.header}>
+          <Pressable accessibilityRole="button" accessibilityLabel="로그인으로 돌아가기" disabled={submitting} onPress={() => { setSession(null); router.dismissTo('/'); }} style={styles.close}>
+            <Text style={styles.closeIcon}>×</Text>
+          </Pressable>
+          <Text accessibilityLabel="가입 4단계 중 1단계" style={styles.progress}>
+            <Text style={styles.currentStep}>1</Text> / 4
+          </Text>
+        </View>
+        <Text accessibilityRole="header" style={styles.title}>{'서비스 이용을 위해\n약관에 동의해 주세요'}</Text>
+        <Text style={styles.secondary}>{'안전하고 즐거운 만남을 위해\n아래 약관에 동의해 주세요.'}</Text>
 
         <View style={styles.terms}>
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: allRequiredAccepted, disabled: submitting }}
+            disabled={submitting}
+            onPress={() => setAccepted(allRequiredAccepted ? {} : Object.fromEntries(signupTerms.map(({ id }) => [id, true])))}
+            style={[styles.term, styles.allTerms]}>
+            <View style={[styles.checkbox, allRequiredAccepted && styles.checked]}>
+              {allRequiredAccepted && <Text style={styles.checkmark}>✓</Text>}
+            </View>
+            <Text style={[styles.label, styles.allTermsLabel]}>약관 전체 동의</Text>
+          </Pressable>
           {signupTerms.map((term) => (
             <View key={term.id} style={styles.row}>
               <Pressable
@@ -103,7 +122,7 @@ export function SignupTermsScreen() {
                 accessibilityLabel={term.title + ' 본문 보기'}
                 onPress={() => setDocument(term)}
                 style={styles.details}>
-                <Text style={styles.link}>보기</Text>
+                <Text style={styles.chevron}>›</Text>
               </Pressable>
             </View>
           ))}
@@ -111,16 +130,13 @@ export function SignupTermsScreen() {
         {submissionError && (
           <Text accessibilityRole="alert" style={styles.secondary}>{submissionMessages[submissionError]}</Text>
         )}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !allRequiredAccepted || submitting, busy: submitting }}
-          disabled={!allRequiredAccepted || submitting}
+        <SignupPrimaryButton
+          label={submitting ? '저장 중…' : '다음'}
+          disabled={!allRequiredAccepted}
+          busy={submitting}
           onPress={continueSignup}
-          style={[styles.next, (!allRequiredAccepted || submitting) && styles.disabled]}>
-          <Text style={[styles.nextLabel, (!allRequiredAccepted || submitting) && styles.disabledLabel]}>
-            {submitting ? '저장 중…' : '다음'}
-          </Text>
-        </Pressable>
+          style={styles.next}
+        />
       </ScrollView>
 
       <Modal visible={document !== null} animationType="slide" onRequestClose={() => setDocument(null)}>
@@ -140,23 +156,29 @@ export function SignupTermsScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#FFFFFF' },
+  screen: { flex: 1, backgroundColor: SignupColors.background },
   content: { width: '100%', maxWidth: 480, alignSelf: 'center', padding: 24, gap: 16 },
+  signupContent: { flexGrow: 1, paddingTop: 4, paddingBottom: 32, gap: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 },
+  close: { width: 44, height: 44, justifyContent: 'center' },
+  closeIcon: { color: '#151B28', fontSize: 30, fontWeight: '300' },
+  progress: { color: '#687587', fontSize: 15 },
+  currentStep: { color: SignupColors.accentText },
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   title: { color: '#151B28', fontSize: 27, fontWeight: '700' },
   secondary: { color: '#525D6D', fontSize: 15, lineHeight: 23 },
   body: { color: '#202632', fontSize: 16, lineHeight: 25 },
-  terms: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#D5DAE1', marginTop: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#D5DAE1' },
-  term: { flex: 1, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
-  checkbox: { width: 22, height: 22, borderWidth: 1, borderColor: '#687587', borderRadius: 5, alignItems: 'center', justifyContent: 'center' },
-  checked: { borderColor: '#17212E', backgroundColor: '#17212E' },
+  terms: { marginTop: 8, marginBottom: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#E4E8EE' },
+  term: { flex: 1, minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8, paddingLeft: 4 },
+  allTerms: { flex: 0, minHeight: 62, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#E4E8EE' },
+  allTermsLabel: { fontWeight: '700' },
+  checkbox: { width: 26, height: 26, borderWidth: 1, borderColor: '#A3A9B2', borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  checked: { borderColor: SignupColors.accent, backgroundColor: SignupColors.accent },
   checkmark: { color: '#FFFFFF', fontWeight: '700' },
-  label: { flexShrink: 1, color: '#202632', fontWeight: '600' },
-  details: { minHeight: 44, paddingHorizontal: 10, justifyContent: 'center' },
+  label: { flexShrink: 1, color: '#202632', fontSize: 15 },
+  details: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'flex-end', paddingRight: 8 },
+  chevron: { color: '#687587', fontSize: 24 },
   link: { color: '#304E74', fontWeight: '700' },
-  next: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: 10, backgroundColor: '#17212E' },
-  disabled: { backgroundColor: '#E4E8EE' },
-  nextLabel: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
-  disabledLabel: { color: '#525D6D' },
+  next: { marginTop: 'auto' },
 });

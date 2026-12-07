@@ -63,3 +63,13 @@ export const Spacing = {
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;
+
+export const SignupColors = {
+  background: '#FFFFFF',
+  text: '#151B28',
+  secondaryText: '#687587',
+  accent: '#FF6247',
+  accentText: '#D9462F',
+  fieldBackground: '#F2F3F7',
+  disabledAction: '#687587',
+} as const;
