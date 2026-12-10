@@ -1,3 +1,4 @@
+import { Link } from 'expo-router';
 import * as Device from 'expo-device';
 import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,6 +10,7 @@ import { ThemedView } from '@/components/themed-view';
 import { WebBadge } from '@/components/web-badge';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { CurrentSessionLogout } from '@/features/auth/current-session-logout';
+import { useMemberSession } from '@/features/auth/member-session';
 
 function getDevMenuHint() {
   if (Platform.OS === 'web') {
@@ -30,6 +32,7 @@ function getDevMenuHint() {
 }
 
 export default function HomeScreen() {
+  const { session } = useMemberSession();
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
@@ -56,6 +59,7 @@ export default function HomeScreen() {
           />
         </ThemedView>
 
+        {session?.type === 'authenticated' && <Link href="/sanction-notices">제재 알림</Link>}
         <CurrentSessionLogout />
         {Platform.OS === 'web' && <WebBadge />}
       </SafeAreaView>
