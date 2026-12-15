@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { Link } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Button, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput,
+import { ActivityIndicator, Button, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput,
   useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -11,7 +11,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Colors, Spacing } from '@/constants/theme';
 
-import { canRetrySend, ChatRequestError, isUnavailableRoom, listChatMessages, markChatRead, sendChatMessageWithRetry,
+import { canRetrySend, ChatRequestError, deleteChatMessage, isUnavailableRoom, listChatMessages, markChatRead, sendChatMessageWithRetry,
   syncChatMessages, type ChatMessage, type OutgoingMessage, type OutgoingPhotos } from './chat-api';
 import { ChatMessagePhotos } from './chat-message-photos';
 import { ChatPhotoSelectionError, maxChatPhotos, prepareChatPhotos } from './chat-photo-selection';
@@ -39,6 +39,11 @@ export function ChatRoomScreen({ roomId, title, token, onExpired }: Props) {
   const [hasMoreNew, setHasMoreNew] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [reportTarget, setReportTarget] = useState<number | null>(null);
+  const [actionTarget, setActionTarget] = useState<ChatMessage | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const deleteRequest = useRef(false);
   const [highlightedMessage, setHighlightedMessage] = useState<number | null>(null);
   const [focusedSource, setFocusedSource] = useState<ChatMessage | null>(null);
   const list = useRef<FlatList<ChatMessage>>(null);
@@ -57,6 +62,7 @@ export function ChatRoomScreen({ roomId, title, token, onExpired }: Props) {
       setFocusedSource(null);
       setSearchOpen(false);
       setReportTarget(null);
+      setActionTarget(null);
       setClosed(true);
     }
   }, [onExpired]);
@@ -188,6 +194,56 @@ export function ChatRoomScreen({ roomId, title, token, onExpired }: Props) {
     list.current.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
   }
 
+  function openMessageActions(message: ChatMessage) {
+    if (message.deleted || loading) return;
+    setActionTarget(message);
+    setConfirmDelete(false);
+    setDeleteError(null);
+  }
+
+  async function removeMessage() {
+    if (!actionTarget?.canDelete || deleteRequest.current) return;
+    const targetId = actionTarget.id;
+    deleteRequest.current = true;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteChatMessage(token, roomId, targetId);
+      setMessages((previous) => previous.map((message) => message.id === targetId ? {
+        ...message, deleted: true, canDelete: false, content: '삭제된 메시지입니다.', imageCount: 0,
+      } : message));
+      setFocusedSource((previous) => previous?.id === targetId ? null : previous);
+      if (lastSource.current?.id === targetId) lastSource.current = null;
+      setActionTarget(null);
+    } catch (error) {
+      if (error instanceof ChatRequestError && error.code === 'CHAT_MESSAGE_DELETE_FORBIDDEN') {
+        setDeleteError('본인이 보낸 메시지만 삭제할 수 있어요.');
+      } else {
+        handleAccessFailure(error);
+        setDeleteError(error instanceof ChatRequestError && error.code === 'CHAT_MESSAGE_DELETE_EXPIRED'
+          ? '메시지를 보낸 지 24시간이 지나 삭제할 수 없어요.'
+          : error instanceof ChatRequestError && error.code === 'CHAT_MESSAGE_NOT_FOUND'
+            ? '이 메시지는 더 이상 볼 수 없어요.'
+            : '삭제하지 못했어요. 다시 시도해 주세요.');
+      }
+      if (error instanceof ChatRequestError && [403, 404, 409].includes(error.status)) {
+        setConfirmDelete(false);
+        setActionTarget((previous) => previous && { ...previous, canDelete: false });
+        if (error.code === 'CHAT_MESSAGE_NOT_FOUND') {
+          setMessages((previous) => previous.filter((message) => message.id !== targetId));
+          setFocusedSource((previous) => previous?.id === targetId ? null : previous);
+          if (lastSource.current?.id === targetId) lastSource.current = null;
+        } else {
+          setMessages((previous) => previous.map((message) => message.id === targetId
+            ? { ...message, canDelete: false } : message));
+        }
+      }
+    } finally {
+      deleteRequest.current = false;
+      setDeleting(false);
+    }
+  }
+
   return (
     <ThemedView style={styles.screen}>
       <SafeAreaView style={styles.screen}>
@@ -223,7 +279,7 @@ export function ChatRoomScreen({ roomId, title, token, onExpired }: Props) {
                     <ThemedText>{focusedSource.content}</ThemedText>
                     <ThemedText type="small">{new Date(focusedSource.createdAt).toLocaleString()}</ThemedText>
                     <View style={styles.composerActions}>
-                      <Button title="신고하기" onPress={() => setReportTarget(focusedSource.id)} />
+                      <Button title="메시지 옵션" onPress={() => openMessageActions(focusedSource)} />
                       <Button title="원문 닫기" onPress={() => setFocusedSource(null)} />
                     </View>
                   </ThemedView>
@@ -247,10 +303,10 @@ export function ChatRoomScreen({ roomId, title, token, onExpired }: Props) {
                       style={styles.bubble}>
                       {item.imageCount > 0 && <ChatMessagePhotos token={token} roomId={roomId}
                         messageId={item.id} count={item.imageCount} />}
-                      <Pressable onLongPress={() => setReportTarget(item.id)}
-                        accessibilityActions={[{ name: 'report', label: '메시지 신고' }]}
+                      <Pressable onLongPress={() => openMessageActions(item)} disabled={item.deleted}
+                        accessibilityActions={[{ name: 'actions', label: '메시지 옵션' }]}
                         onAccessibilityAction={(event) => {
-                          if (event.nativeEvent.actionName === 'report') setReportTarget(item.id);
+                          if (event.nativeEvent.actionName === 'actions') openMessageActions(item);
                         }}>
                         {item.content ? <ThemedText>{item.content}</ThemedText> : null}
                         <ThemedText type="small" themeColor="textSecondary">
@@ -311,6 +367,33 @@ export function ChatRoomScreen({ roomId, title, token, onExpired }: Props) {
         onClose={() => setSearchOpen(false)} onAccessFailure={handleAccessFailure} />}
       {reportTarget !== null && <ChatReportPanel token={token} roomId={roomId} messageId={reportTarget}
         onClose={() => setReportTarget(null)} onAccessFailure={handleAccessFailure} />}
+      {actionTarget && (
+        <Modal transparent animationType="fade" onRequestClose={() => {
+          if (!deleteRequest.current) setActionTarget(null);
+        }}>
+          <View style={styles.modalBackdrop}>
+            <ThemedView type="backgroundElement" style={styles.messageActions}>
+              <ThemedText type="smallBold">{confirmDelete ? '모두에게 삭제할까요?' : '메시지 옵션'}</ThemedText>
+              {confirmDelete ? (
+                <>
+                  <ThemedText>삭제하면 대화에서 원문과 사진을 다시 볼 수 없어요.</ThemedText>
+                  <Button title={deleting ? '삭제 중…' : '모두에게 삭제'} disabled={deleting} onPress={() => void removeMessage()} />
+                </>
+              ) : (
+                <>
+                  {actionTarget.canDelete && <Button title="모두에게 삭제" onPress={() => setConfirmDelete(true)} />}
+                  <Button title="신고하기" onPress={() => {
+                    setReportTarget(actionTarget.id);
+                    setActionTarget(null);
+                  }} />
+                </>
+              )}
+              {deleteError && <ThemedText accessibilityRole="alert">{deleteError}</ThemedText>}
+              <Button title="닫기" disabled={deleting} onPress={() => setActionTarget(null)} />
+            </ThemedView>
+          </View>
+        </Modal>
+      )}
     </ThemedView>
   );
 }
@@ -324,4 +407,6 @@ const styles = StyleSheet.create({
   composerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   photoPreviews: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
   preview: { width: 44, height: 44, borderRadius: Spacing.one },
+  modalBackdrop: { flex: 1, justifyContent: 'center', padding: Spacing.four, backgroundColor: 'rgba(0,0,0,0.45)' },
+  messageActions: { padding: Spacing.four, borderRadius: Spacing.three, gap: Spacing.two },
 });

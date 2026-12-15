@@ -19,6 +19,8 @@ export type ChatMessage = {
   createdAt: string;
   unreadParticipantCount?: number;
   imageCount: number;
+  deleted?: boolean;
+  canDelete?: boolean;
 };
 
 export type OutgoingMessage = { clientMessageId: string; content: string };
@@ -32,7 +34,7 @@ export class ChatRequestError extends Error {
   }
 }
 
-async function request(token: string, path: string, method?: 'POST' | 'PUT', body?: string | FormData) {
+async function request(token: string, path: string, method?: 'POST' | 'PUT' | 'DELETE', body?: string | FormData) {
   const url = getApiEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, path);
   if (!url) throw new Error('Missing chat endpoint');
   const controller = new AbortController();
@@ -86,6 +88,10 @@ export function getChatSearchSource(token: string, roomId: number, messageId: nu
   return request(token, `chat-rooms/${roomId}/messages/${messageId}`);
 }
 
+export async function deleteChatMessage(token: string, roomId: number, messageId: number) {
+  await request(token, `chat-rooms/${roomId}/messages/${messageId}`, 'DELETE');
+}
+
 export function reportChatMessage(token: string, roomId: number, messageId: number, reason: ChatReportReason,
   description: string): Promise<ChatReportStatus> {
   return request(token, `chat-rooms/${roomId}/messages/${messageId}/reports`, 'POST',
@@ -100,7 +106,7 @@ function sendChatMessage(token: string, roomId: number, message: OutgoingMessage
   Promise<ChatMessage> {
   if ('content' in message) {
     return request(token, `chat-rooms/${roomId}/messages`, 'POST', JSON.stringify(message))
-      .then((sent) => ({ ...sent, imageCount: 0 }));
+      .then((sent) => ({ ...sent, imageCount: 0, canDelete: true, deleted: false }));
   }
 
   const form = new FormData();
@@ -109,7 +115,7 @@ function sendChatMessage(token: string, roomId: number, message: OutgoingMessage
     form.append('photos', photo, `${index + 1}.${photo.type === 'image/png' ? 'png' : 'jpg'}`);
   });
   return request(token, `chat-rooms/${roomId}/photo-messages`, 'POST', form)
-    .then((sent) => ({ ...sent, content: '' }));
+    .then((sent) => ({ ...sent, content: '', canDelete: true, deleted: false }));
 }
 
 export async function sendChatMessageWithRetry(token: string, roomId: number, message: OutgoingMessage | OutgoingPhotos) {
