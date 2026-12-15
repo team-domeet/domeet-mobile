@@ -1,4 +1,4 @@
-export function getAuthEndpoint(baseUrl: string | undefined, path: string): string | null {
+export function getApiEndpoint(baseUrl: string | undefined, path: string): string | null {
   if (!baseUrl) return null;
 
   try {
@@ -6,8 +6,12 @@ export function getAuthEndpoint(baseUrl: string | undefined, path: string): stri
     if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
       return null;
     }
-    return `${url.href.replace(/\/+$/, '')}/api/v1/auth/${path}`;
+    return `${url.href.replace(/\/+$/, '')}/api/v1/${path}`;
   } catch {
     return null;
   }
+}
+
+export function getAuthEndpoint(baseUrl: string | undefined, path: string): string | null {
+  return getApiEndpoint(baseUrl, `auth/${path}`);
 }
