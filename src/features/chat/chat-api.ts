@@ -1,3 +1,5 @@
+import { fetch as expoFetch } from 'expo/fetch';
+
 import { getApiEndpoint } from '@/features/auth/auth-endpoint';
 
 export type ChatRoom = {
@@ -20,6 +22,7 @@ export type ChatMessage = {
 };
 
 export type OutgoingMessage = { clientMessageId: string; content: string };
+export type OutgoingPhotos = { clientMessageId: string; photos: readonly Blob[] };
 
 export class ChatRequestError extends Error {
   constructor(readonly status: number) {
@@ -27,15 +30,21 @@ export class ChatRequestError extends Error {
   }
 }
 
-async function request(token: string, path: string, options: RequestInit = {}) {
+async function request(token: string, path: string, method?: 'POST' | 'PUT', body?: string | FormData) {
   const url = getApiEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, path);
   if (!url) throw new Error('Missing chat endpoint');
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12_000);
+  const multipart = body instanceof FormData;
+  const timeout = setTimeout(() => controller.abort(), multipart ? 90_000 : 12_000);
   try {
-    const response = await fetch(url, {
-      ...options,
-      headers: { Authorization: `Bearer ${token}`, ...options.headers },
+    const send = multipart ? expoFetch : fetch;
+    const response = await send(url, {
+      method,
+      body,
+      credentials: 'omit',
+      headers: typeof body === 'string'
+        ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+        : { Authorization: `Bearer ${token}` },
       redirect: 'error',
       signal: controller.signal,
     });
@@ -61,30 +70,38 @@ export function syncChatMessages(token: string, roomId: number, afterMessageId: 
   return request(token, `chat-rooms/${roomId}/messages/sync?afterMessageId=${afterMessageId}`);
 }
 
-function sendChatText(token: string, roomId: number, message: OutgoingMessage):
-  Promise<Pick<ChatMessage, 'id' | 'content' | 'createdAt'>> {
-  return request(token, `chat-rooms/${roomId}/messages`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(message),
+function sendChatMessage(token: string, roomId: number, message: OutgoingMessage | OutgoingPhotos):
+  Promise<ChatMessage> {
+  if ('content' in message) {
+    return request(token, `chat-rooms/${roomId}/messages`, 'POST', JSON.stringify(message))
+      .then((sent) => ({ ...sent, imageCount: 0 }));
+  }
+
+  const form = new FormData();
+  form.append('clientMessageId', message.clientMessageId);
+  message.photos.forEach((photo, index) => {
+    form.append('photos', photo, `${index + 1}.${photo.type === 'image/png' ? 'png' : 'jpg'}`);
   });
+  return request(token, `chat-rooms/${roomId}/photo-messages`, 'POST', form)
+    .then((sent) => ({ ...sent, content: '' }));
 }
 
-export async function sendChatTextWithRetry(token: string, roomId: number, message: OutgoingMessage) {
+export async function sendChatMessageWithRetry(token: string, roomId: number, message: OutgoingMessage | OutgoingPhotos) {
   try {
-    return await sendChatText(token, roomId, message);
+    return await sendChatMessage(token, roomId, message);
   } catch (error) {
     if (!canRetrySend(error)) throw error;
-    return sendChatText(token, roomId, message);
+    return sendChatMessage(token, roomId, message);
   }
 }
 
+export function chatPhotoEndpoint(roomId: number, messageId: number, position: number) {
+  return getApiEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL,
+    `chat-rooms/${roomId}/messages/${messageId}/photos/${position}`);
+}
+
 export async function markChatRead(token: string, roomId: number, messageId: number) {
-  await request(token, `chat-rooms/${roomId}/read-position`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messageId }),
-  });
+  await request(token, `chat-rooms/${roomId}/read-position`, 'PUT', JSON.stringify({ messageId }));
 }
 
 export function isUnavailableRoom(error: unknown) {
