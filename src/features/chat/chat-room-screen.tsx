@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { Link } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Button, FlatList, KeyboardAvoidingView, Platform, StyleSheet, TextInput,
+import { ActivityIndicator, Button, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput,
   useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -15,6 +15,8 @@ import { canRetrySend, ChatRequestError, isUnavailableRoom, listChatMessages, ma
   syncChatMessages, type ChatMessage, type OutgoingMessage, type OutgoingPhotos } from './chat-api';
 import { ChatMessagePhotos } from './chat-message-photos';
 import { ChatPhotoSelectionError, maxChatPhotos, prepareChatPhotos } from './chat-photo-selection';
+import { ChatReportPanel } from './chat-report-panel';
+import { ChatSearchPanel } from './chat-search-panel';
 
 type Props = { roomId: number; title?: string; token: string; onExpired: () => void };
 
@@ -35,6 +37,12 @@ export function ChatRoomScreen({ roomId, title, token, onExpired }: Props) {
   const [sendFailed, setSendFailed] = useState(false);
   const [syncFailed, setSyncFailed] = useState(false);
   const [hasMoreNew, setHasMoreNew] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [reportTarget, setReportTarget] = useState<number | null>(null);
+  const [highlightedMessage, setHighlightedMessage] = useState<number | null>(null);
+  const [focusedSource, setFocusedSource] = useState<ChatMessage | null>(null);
+  const list = useRef<FlatList<ChatMessage>>(null);
+  const lastSource = useRef<ChatMessage | null>(null);
   const loadingRequest = useRef(false);
   const sendingRequest = useRef(false);
   const pickingRequest = useRef(false);
@@ -46,6 +54,9 @@ export function ChatRoomScreen({ roomId, title, token, onExpired }: Props) {
     }
     if (isUnavailableRoom(error)) {
       setMessages([]);
+      setFocusedSource(null);
+      setSearchOpen(false);
+      setReportTarget(null);
       setClosed(true);
     }
   }, [onExpired]);
@@ -164,6 +175,19 @@ export function ChatRoomScreen({ roomId, title, token, onExpired }: Props) {
     }
   }
 
+  function showSource(source: ChatMessage) {
+    setSearchOpen(false);
+    lastSource.current = source;
+    setHighlightedMessage(source.id);
+    const index = messages.findIndex((message) => message.id === source.id);
+    if (index < 0 || !list.current) {
+      setFocusedSource(source);
+      return;
+    }
+    setFocusedSource(null);
+    list.current.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+  }
+
   return (
     <ThemedView style={styles.screen}>
       <SafeAreaView style={styles.screen}>
@@ -171,8 +195,14 @@ export function ChatRoomScreen({ roomId, title, token, onExpired }: Props) {
           <ThemedView style={styles.header}>
             <Link href="/chat" dismissTo><ThemedText type="link">채팅 목록</ThemedText></Link>
             <ThemedText type="subtitle" numberOfLines={1}>{title || '채팅방'}</ThemedText>
-            {loaded && !closed && <Button title={hasMoreNew ? '새 메시지 더 보기' : '새 메시지 확인'}
-              disabled={loading || sending} onPress={() => void sync()} />}
+            {loaded && !closed && (
+              <View style={styles.composerActions}>
+                <Button title={hasMoreNew ? '새 메시지 더 보기' : '새 메시지 확인'}
+                  disabled={loading || sending} onPress={() => void sync()} />
+                <Button title="메시지 검색" disabled={loading || sending}
+                  onPress={() => { setFocusedSource(null); setHighlightedMessage(null); setSearchOpen(true); }} />
+              </View>
+            )}
             {syncFailed && !closed && <ThemedText accessibilityRole="alert">새 메시지를 확인하지 못했어요.</ThemedText>}
           </ThemedView>
           {closed ? <ThemedText style={styles.section}>이 채팅방에 더 이상 들어갈 수 없어요.</ThemedText> :
@@ -187,9 +217,23 @@ export function ChatRoomScreen({ roomId, title, token, onExpired }: Props) {
               </ThemedView>
             ) : (
               <>
+                {focusedSource && (
+                  <ThemedView type="backgroundSelected" style={styles.section}>
+                    <ThemedText type="smallBold">검색한 원문</ThemedText>
+                    <ThemedText>{focusedSource.content}</ThemedText>
+                    <ThemedText type="small">{new Date(focusedSource.createdAt).toLocaleString()}</ThemedText>
+                    <View style={styles.composerActions}>
+                      <Button title="신고하기" onPress={() => setReportTarget(focusedSource.id)} />
+                      <Button title="원문 닫기" onPress={() => setFocusedSource(null)} />
+                    </View>
+                  </ThemedView>
+                )}
                 <FlatList
+                  ref={list}
                   style={styles.screen}
                   data={messages}
+                  extraData={highlightedMessage}
+                  onScrollToIndexFailed={() => setFocusedSource(lastSource.current)}
                   inverted
                   keyExtractor={(message) => String(message.id)}
                   contentContainerStyle={styles.section}
@@ -199,14 +243,21 @@ export function ChatRoomScreen({ roomId, title, token, onExpired }: Props) {
                       disabled={loading} onPress={() => void load(cursor)} />
                   ) : undefined}
                   renderItem={({ item }) => (
-                    <ThemedView type="backgroundElement" style={styles.bubble}>
-                      {item.content ? <ThemedText>{item.content}</ThemedText> : null}
+                    <ThemedView type={item.id === highlightedMessage ? 'backgroundSelected' : 'backgroundElement'}
+                      style={styles.bubble}>
                       {item.imageCount > 0 && <ChatMessagePhotos token={token} roomId={roomId}
                         messageId={item.id} count={item.imageCount} />}
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {new Date(item.createdAt).toLocaleString()}
-                        {!!item.unreadParticipantCount && ` · 미읽음 ${item.unreadParticipantCount}`}
-                      </ThemedText>
+                      <Pressable onLongPress={() => setReportTarget(item.id)}
+                        accessibilityActions={[{ name: 'report', label: '메시지 신고' }]}
+                        onAccessibilityAction={(event) => {
+                          if (event.nativeEvent.actionName === 'report') setReportTarget(item.id);
+                        }}>
+                        {item.content ? <ThemedText>{item.content}</ThemedText> : null}
+                        <ThemedText type="small" themeColor="textSecondary">
+                          {new Date(item.createdAt).toLocaleString()}
+                          {!!item.unreadParticipantCount && ` · 미읽음 ${item.unreadParticipantCount}`}
+                        </ThemedText>
+                      </Pressable>
                     </ThemedView>
                   )}
                 />
@@ -256,6 +307,10 @@ export function ChatRoomScreen({ roomId, title, token, onExpired }: Props) {
             )}
         </KeyboardAvoidingView>
       </SafeAreaView>
+      {searchOpen && <ChatSearchPanel token={token} roomId={roomId} onSource={showSource}
+        onClose={() => setSearchOpen(false)} onAccessFailure={handleAccessFailure} />}
+      {reportTarget !== null && <ChatReportPanel token={token} roomId={roomId} messageId={reportTarget}
+        onClose={() => setReportTarget(null)} onAccessFailure={handleAccessFailure} />}
     </ThemedView>
   );
 }
