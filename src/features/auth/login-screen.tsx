@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { Link, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -191,6 +191,11 @@ export function LoginScreen() {
               <Text accessibilityRole="alert" style={styles.feedbackText}>
                 {feedbackMessages[feedback]}
               </Text>
+              {feedback === 'failure' && (
+                <Link href="https://support.google.com/accounts/answer/7682439?hl=ko" style={styles.feedbackText}>
+                  Google 계정 복구 안내
+                </Link>
+              )}
               {(feedback === 'failure' || feedback === 'network' || feedback === 'serverUnavailable' || feedback === 'sessionStorage') && (
                 <Pressable accessibilityRole="button" hitSlop={8} onPress={() => signIn('google')}>
                   <Text style={styles.retry}>다시 시도</Text>
