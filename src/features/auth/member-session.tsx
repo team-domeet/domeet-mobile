@@ -2,7 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import { logoutMember, refreshMemberTokens, type MemberTokens } from './member-token-api';
+import { logoutMember, refreshMemberTokens, type LogoutScope, type MemberTokens } from './member-token-api';
 
 type MemberSession =
   | { type: 'authenticated'; accessToken: string; expiresAt: number }
@@ -16,7 +16,7 @@ const MemberSessionContext = createContext<{
   refreshSession: () => Promise<void>;
   startSession: (login: MemberTokens) => Promise<void>;
   startPreviewSession: () => void;
-  logout: () => Promise<void>;
+  logout: (scope?: LogoutScope) => Promise<void>;
   loggingOut: boolean;
 } | null>(null);
 
@@ -28,6 +28,7 @@ export function MemberSessionProvider({ children }: PropsWithChildren) {
   const refreshRequest = useRef<Promise<void> | null>(null);
   const rotatedTokens = useRef<MemberTokens | null>(null);
   const logoutRequest = useRef<Promise<void> | null>(null);
+  const confirmedAllDeviceLogout = useRef<MemberSession | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
 
   const startSession = useCallback(async ({ accessToken, refreshToken, expiresAt }: MemberTokens) => {
@@ -85,7 +86,7 @@ export function MemberSessionProvider({ children }: PropsWithChildren) {
     };
   }, [loggingOut, refreshSession, session]);
 
-  function logout() {
+  function logout(scope: LogoutScope = 'current') {
     if (logoutRequest.current) return logoutRequest.current;
     if (refreshRequest.current) return Promise.reject(new Error('Session refresh in progress'));
     if (!session) return Promise.resolve();
@@ -94,8 +95,13 @@ export function MemberSessionProvider({ children }: PropsWithChildren) {
       setLoggingOut(true);
       try {
         if (session.type === 'authenticated') {
-          await logoutMember(session.accessToken);
+          // If SecureStore failed after the server returned 204, only retry the local cleanup.
+          if (confirmedAllDeviceLogout.current !== session) {
+            await logoutMember(session.accessToken, scope);
+            if (scope === 'all') confirmedAllDeviceLogout.current = session;
+          }
           await SecureStore.deleteItemAsync(refreshTokenKey, storageOptions);
+          confirmedAllDeviceLogout.current = null;
         }
         rotatedTokens.current = null;
         setSession(null);
