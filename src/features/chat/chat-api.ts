@@ -23,9 +23,11 @@ export type ChatMessage = {
 
 export type OutgoingMessage = { clientMessageId: string; content: string };
 export type OutgoingPhotos = { clientMessageId: string; photos: readonly Blob[] };
+export type ChatReportReason = 'ABUSE' | 'SEXUAL_CONTENT' | 'SPAM' | 'IMPERSONATION' | 'OTHER';
+export type ChatReportStatus = { reportId: number; status: 'RECEIVED' | 'REVIEWING' | 'COMPLETED' };
 
 export class ChatRequestError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly code?: string) {
     super('Chat request failed');
   }
 }
@@ -48,7 +50,10 @@ async function request(token: string, path: string, method?: 'POST' | 'PUT', bod
       redirect: 'error',
       signal: controller.signal,
     });
-    if (!response.ok) throw new ChatRequestError(response.status);
+    if (!response.ok) {
+      const error: { code?: unknown } | null = await response.json().catch(() => null);
+      throw new ChatRequestError(response.status, typeof error?.code === 'string' ? error.code : undefined);
+    }
     return response.status === 204 ? undefined : await response.json();
   } finally {
     clearTimeout(timeout);
@@ -68,6 +73,27 @@ export function listChatMessages(token: string, roomId: number, cursor?: string)
 export function syncChatMessages(token: string, roomId: number, afterMessageId: number):
   Promise<{ messages: ChatMessage[]; nextAfterMessageId: number | null }> {
   return request(token, `chat-rooms/${roomId}/messages/sync?afterMessageId=${afterMessageId}`);
+}
+
+export function searchChatMessages(token: string, roomId: number, keyword: string, cursor?: string):
+  Promise<{ messages: ChatMessage[]; nextCursor: string | null }> {
+  const query = new URLSearchParams({ keyword });
+  if (cursor) query.set('cursor', cursor);
+  return request(token, `chat-rooms/${roomId}/messages/search?${query}`);
+}
+
+export function getChatSearchSource(token: string, roomId: number, messageId: number): Promise<ChatMessage> {
+  return request(token, `chat-rooms/${roomId}/messages/${messageId}`);
+}
+
+export function reportChatMessage(token: string, roomId: number, messageId: number, reason: ChatReportReason,
+  description: string): Promise<ChatReportStatus> {
+  return request(token, `chat-rooms/${roomId}/messages/${messageId}/reports`, 'POST',
+    JSON.stringify({ reason, description: description.trim() || null }));
+}
+
+export function getChatReportStatus(token: string, reportId: number): Promise<ChatReportStatus> {
+  return request(token, `users/me/reports/${reportId}`);
 }
 
 function sendChatMessage(token: string, roomId: number, message: OutgoingMessage | OutgoingPhotos):
@@ -105,7 +131,8 @@ export async function markChatRead(token: string, roomId: number, messageId: num
 }
 
 export function isUnavailableRoom(error: unknown) {
-  return error instanceof ChatRequestError && (error.status === 403 || error.status === 404);
+  return error instanceof ChatRequestError &&
+    (error.status === 403 || (error.status === 404 && (!error.code || error.code === 'CHAT_ROOM_NOT_FOUND')));
 }
 
 export function canRetrySend(error: unknown) {
