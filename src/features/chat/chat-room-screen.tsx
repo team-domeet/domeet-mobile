@@ -29,6 +29,7 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [awayFromLatest, setAwayFromLatest] = useState(false);
+  const [firstUnreadMessageId, setFirstUnreadMessageId] = useState<number | null>();
   const [closed, setClosed] = useState(false);
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState<OutgoingMessage | OutgoingPhotos | null>(null);
@@ -76,6 +77,9 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
     setLoadFailed(false);
     try {
       const page = await listChatMessages(token, roomId, before);
+      if (!before) {
+        setFirstUnreadMessageId((current) => current === undefined ? page.firstUnreadMessageId ?? null : current);
+      }
       setMessages((previous) => {
         if (!before) return page.messages;
         const known = new Set(previous.map((message) => message.id));
@@ -294,7 +298,7 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
                   ref={list}
                   style={styles.screen}
                   data={messages}
-                  extraData={highlightedMessage}
+                  extraData={{ highlightedMessage, firstUnreadMessageId }}
                   onScrollToIndexFailed={() => setFocusedSource(lastSource.current)}
                   inverted
                   maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 40 }}
@@ -312,22 +316,29 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
                       disabled={loading} onPress={() => void load(cursor)} />
                   ) : undefined}
                   renderItem={({ item }) => (
-                    <ThemedView type={item.id === highlightedMessage ? 'backgroundSelected' : 'backgroundElement'}
-                      style={styles.bubble}>
-                      {item.imageCount > 0 && <ChatMessagePhotos token={token} roomId={roomId}
-                        messageId={item.id} count={item.imageCount} />}
-                      <Pressable onLongPress={() => openMessageActions(item)} disabled={item.deleted}
-                        accessibilityActions={[{ name: 'actions', label: '메시지 옵션' }]}
-                        onAccessibilityAction={(event) => {
-                          if (event.nativeEvent.actionName === 'actions') openMessageActions(item);
-                        }}>
-                        {item.content ? <ThemedText>{item.content}</ThemedText> : null}
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {new Date(item.createdAt).toLocaleString()}
-                          {!!item.unreadParticipantCount && ` · 미읽음 ${item.unreadParticipantCount}`}
+                    <View style={styles.messageRow}>
+                      {item.id === firstUnreadMessageId && (
+                        <ThemedText type="smallBold" themeColor="textSecondary" style={styles.unreadMarker}>
+                          여기부터 안 읽은 메시지
                         </ThemedText>
-                      </Pressable>
-                    </ThemedView>
+                      )}
+                      <ThemedView type={item.id === highlightedMessage ? 'backgroundSelected' : 'backgroundElement'}
+                        style={styles.bubble}>
+                        {item.imageCount > 0 && <ChatMessagePhotos token={token} roomId={roomId}
+                          messageId={item.id} count={item.imageCount} />}
+                        <Pressable onLongPress={() => openMessageActions(item)} disabled={item.deleted}
+                          accessibilityActions={[{ name: 'actions', label: '메시지 옵션' }]}
+                          onAccessibilityAction={(event) => {
+                            if (event.nativeEvent.actionName === 'actions') openMessageActions(item);
+                          }}>
+                          {item.content ? <ThemedText>{item.content}</ThemedText> : null}
+                          <ThemedText type="small" themeColor="textSecondary">
+                            {new Date(item.createdAt).toLocaleString()}
+                            {!!item.unreadParticipantCount && ` · 미읽음 ${item.unreadParticipantCount}`}
+                          </ThemedText>
+                        </Pressable>
+                      </ThemedView>
+                    </View>
                   )}
                 />
                 <ThemedView style={styles.section}>
@@ -417,6 +428,8 @@ const styles = StyleSheet.create({
   section: { padding: Spacing.four, gap: Spacing.two },
   input: { borderRadius: Spacing.two, minHeight: 44, maxHeight: 120, padding: Spacing.three },
   bubble: { borderRadius: Spacing.three, alignSelf: 'flex-start', padding: Spacing.three, gap: Spacing.one },
+  messageRow: { gap: Spacing.two },
+  unreadMarker: { textAlign: 'center' },
   composerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   photoPreviews: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
   preview: { width: 44, height: 44, borderRadius: Spacing.one },
