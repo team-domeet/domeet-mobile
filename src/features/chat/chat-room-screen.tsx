@@ -4,7 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Button, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput,
-  useColorScheme, View } from 'react-native';
+  useColorScheme, View, type FlatListProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
@@ -22,6 +22,7 @@ import { OfficialChatActions } from './official-chat-actions';
 type Props = { roomId: number; title?: string; token: string; official: boolean; onExpired: () => void };
 
 const FOREGROUND_SYNC_INTERVAL_MS = 8000;
+const MAX_DELETION_CHECK_IDS = 50;
 
 function isAppActive() {
   return AppState.currentState === 'active' || AppState.currentState === null;
@@ -73,6 +74,25 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
   const syncedThrough = useRef<number | null>(null);
   const focused = useRef(false);
   const visited = useRef(false);
+  const visibleMessages = useRef<number[]>([]);
+
+  const rememberVisibleMessages = useCallback<NonNullable<FlatListProps<ChatMessage>['onViewableItemsChanged']>>(({ viewableItems }) => {
+    visibleMessages.current = viewableItems
+      .filter(({ item, isViewable }) => isViewable && item && !item.deleted)
+      .map(({ item }) => item.id);
+  }, []);
+
+  const applyDeletions = useCallback((messageIds: number[]) => {
+    if (messageIds.length === 0) return;
+    const deleted = new Set(messageIds);
+    setMessages((previous) => previous.map((message) => deleted.has(message.id) ? {
+      ...message, deleted: true, canDelete: false, content: '삭제된 메시지입니다.', imageCount: 0,
+    } : message));
+    setFocusedSource((source) => source && deleted.has(source.id) ? null : source);
+    setActionTarget((target) => target && deleted.has(target.id) ? null : target);
+    setReportTarget((target) => target !== null && deleted.has(target) ? null : target);
+    if (lastSource.current && deleted.has(lastSource.current.id)) lastSource.current = null;
+  }, []);
 
   const handleAccessFailure = useCallback((error: unknown) => {
     if (error instanceof ChatRequestError && error.status === 401) {
@@ -148,13 +168,20 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
     if (!quiet) setLoading(true);
     try {
       while (focused.current && isAppActive()) {
-        const page = await syncChatMessages(token, roomId, after);
+        const ids = new Set<number>();
+        if (lastSource.current) ids.add(lastSource.current.id);
+        for (const id of visibleMessages.current) {
+          if (ids.size >= MAX_DELETION_CHECK_IDS) break;
+          ids.add(id);
+        }
+        const page = await syncChatMessages(token, roomId, after, [...ids]);
+        if (!focused.current || !isAppActive()) break;
+        applyDeletions(page.deletedMessageIds ?? []);
         const newest = page.messages.at(-1);
         if (!newest || newest.id === after) {
           setHasMoreNew(false);
           break;
         }
-        if (!focused.current || !isAppActive()) break;
         await markChatRead(token, roomId, newest.id);
         syncedThrough.current = newest.id;
         after = newest.id;
@@ -190,7 +217,7 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
       loadingRequest.current = false;
       if (!quiet) setLoading(false);
     }
-  }, [handleAccessFailure, load, roomId, token]);
+  }, [applyDeletions, handleAccessFailure, load, roomId, token]);
 
   useFocusEffect(useCallback(() => {
     focused.current = true;
@@ -298,12 +325,7 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
     setDeleteError(null);
     try {
       await deleteChatMessage(token, roomId, targetId);
-      setMessages((previous) => previous.map((message) => message.id === targetId ? {
-        ...message, deleted: true, canDelete: false, content: '삭제된 메시지입니다.', imageCount: 0,
-      } : message));
-      setFocusedSource((previous) => previous?.id === targetId ? null : previous);
-      if (lastSource.current?.id === targetId) lastSource.current = null;
-      setActionTarget(null);
+      applyDeletions([targetId]);
     } catch (error) {
       if (error instanceof ChatRequestError && error.code === 'CHAT_MESSAGE_DELETE_FORBIDDEN') {
         setDeleteError('본인이 보낸 메시지만 삭제할 수 있어요.');
@@ -381,6 +403,7 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
                   ref={list}
                   style={styles.screen}
                   data={messages}
+                  onViewableItemsChanged={rememberVisibleMessages}
                   extraData={{ highlightedMessage, firstUnreadMessageId }}
                   onScrollToIndexFailed={() => setFocusedSource(lastSource.current)}
                   inverted

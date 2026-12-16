@@ -72,9 +72,11 @@ export function listChatMessages(token: string, roomId: number, cursor?: string)
   return request(token, `chat-rooms/${roomId}/messages${query}`);
 }
 
-export function syncChatMessages(token: string, roomId: number, afterMessageId: number):
-  Promise<{ messages: ChatMessage[]; nextAfterMessageId: number | null }> {
-  return request(token, `chat-rooms/${roomId}/messages/sync?afterMessageId=${afterMessageId}`);
+export function syncChatMessages(token: string, roomId: number, afterMessageId: number, knownMessageIds: number[]):
+  Promise<{ messages: ChatMessage[]; nextAfterMessageId: number | null; deletedMessageIds?: number[] }> {
+  const query = new URLSearchParams({ afterMessageId: String(afterMessageId) });
+  if (knownMessageIds.length) query.set('knownMessageIds', knownMessageIds.join(','));
+  return request(token, `chat-rooms/${roomId}/messages/sync?${query}`);
 }
 
 export function searchChatMessages(token: string, roomId: number, keyword: string, cursor?: string):
