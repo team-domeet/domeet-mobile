@@ -28,6 +28,7 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [awayFromLatest, setAwayFromLatest] = useState(false);
   const [closed, setClosed] = useState(false);
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState<OutgoingMessage | OutgoingPhotos | null>(null);
@@ -276,6 +277,8 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
               </ThemedView>
             ) : (
               <>
+                <Button title="최신 메시지로 이동" disabled={!awayFromLatest}
+                  onPress={() => list.current?.scrollToOffset({ offset: 0 })} />
                 {focusedSource && (
                   <ThemedView type="backgroundSelected" style={styles.section}>
                     <ThemedText type="smallBold">검색한 원문</ThemedText>
@@ -294,6 +297,13 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
                   extraData={highlightedMessage}
                   onScrollToIndexFailed={() => setFocusedSource(lastSource.current)}
                   inverted
+                  maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 40 }}
+                  onScroll={(event) => setAwayFromLatest(event.nativeEvent.contentOffset.y > 120)}
+                  scrollEventThrottle={32}
+                  onEndReachedThreshold={0.25}
+                  onEndReached={() => {
+                    if (cursor && !loadFailed && !loading) void load(cursor);
+                  }}
                   keyExtractor={(message) => String(message.id)}
                   contentContainerStyle={styles.section}
                   ListEmptyComponent={<ThemedText>아직 메시지가 없어요.</ThemedText>}
