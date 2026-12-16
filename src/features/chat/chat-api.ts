@@ -67,7 +67,7 @@ export function listChatRooms(token: string): Promise<ChatRoom[]> {
 }
 
 export function listChatMessages(token: string, roomId: number, cursor?: string):
-  Promise<{ messages: ChatMessage[]; nextCursor: string | null }> {
+  Promise<{ messages: ChatMessage[]; nextCursor: string | null; firstUnreadMessageId?: number | null }> {
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
   return request(token, `chat-rooms/${roomId}/messages${query}`);
 }
