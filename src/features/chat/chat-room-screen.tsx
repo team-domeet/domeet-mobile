@@ -21,8 +21,19 @@ import { OfficialChatActions } from './official-chat-actions';
 
 type Props = { roomId: number; title?: string; token: string; official: boolean; onExpired: () => void };
 
+const FOREGROUND_SYNC_INTERVAL_MS = 8000;
+
 function isAppActive() {
   return AppState.currentState === 'active' || AppState.currentState === null;
+}
+
+function mergeSyncedMessages(previous: ChatMessage[], incoming: ChatMessage[]) {
+  if (incoming.length === 0) return previous;
+  const received = new Set(incoming.map((message) => message.id));
+  const deleted = new Map(previous.filter((message) => message.deleted).map((message) => [message.id, message]));
+  return [...incoming.map((message) => deleted.get(message.id) ?? message),
+    ...previous.filter((message) => !received.has(message.id))]
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id);
 }
 
 export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Props) {
@@ -77,18 +88,22 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
     }
   }, [onExpired]);
 
-  const load = useCallback(async (before?: string) => {
+  const load = useCallback(async (before?: string, quiet = false) => {
     if (loadingRequest.current) return;
     loadingRequest.current = true;
-    setLoading(true);
-    setLoadFailed(false);
+    if (!quiet) {
+      setLoading(true);
+      setLoadFailed(false);
+    }
     try {
       const page = await listChatMessages(token, roomId, before);
+      if (quiet && (!focused.current || !isAppActive())) return;
       if (!before) {
         setFirstUnreadMessageId((current) => current === undefined ? page.firstUnreadMessageId ?? null : current);
       }
       setMessages((previous) => {
-        if (!before) return page.messages;
+        if (!before && !quiet) return page.messages;
+        if (quiet) return mergeSyncedMessages(previous, page.messages);
         const known = new Set(previous.map((message) => message.id));
         return [...previous, ...page.messages.filter((message) => !known.has(message.id))];
       });
@@ -102,12 +117,14 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
           handleAccessFailure(error);
         }
       }
+      if (quiet) setSyncFailed(false);
     } catch (error) {
       handleAccessFailure(error);
-      setLoadFailed(true);
+      if (quiet) setSyncFailed(true);
+      else setLoadFailed(true);
     } finally {
       loadingRequest.current = false;
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [handleAccessFailure, roomId, token]);
 
@@ -119,16 +136,16 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
     return () => { active = false; };
   }, [load]);
 
-  const sync = useCallback(async () => {
+  const sync = useCallback(async (quiet = false) => {
     if (loadingRequest.current || sendingRequest.current || pickingRequest.current || deleteRequest.current) return;
-    setSyncFailed(false);
+    if (!quiet) setSyncFailed(false);
     let after = syncedThrough.current;
     if (after === null) {
-      await load();
+      await load(undefined, quiet);
       return;
     }
     loadingRequest.current = true;
-    setLoading(true);
+    if (!quiet) setLoading(true);
     try {
       while (focused.current && isAppActive()) {
         const page = await syncChatMessages(token, roomId, after);
@@ -141,14 +158,11 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
         await markChatRead(token, roomId, newest.id);
         syncedThrough.current = newest.id;
         after = newest.id;
-        setMessages((previous) => {
-          const refreshed = new Set(page.messages.map((message) => message.id));
-          return [...page.messages, ...previous.filter((item) => !refreshed.has(item.id))]
-            .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id);
-        });
+        setMessages((previous) => mergeSyncedMessages(previous, page.messages));
         setHasMoreNew(page.nextAfterMessageId !== null);
         if (page.nextAfterMessageId === null) break;
       }
+      setSyncFailed(false);
     } catch (error) {
       handleAccessFailure(error);
       if (error instanceof ChatRequestError && error.code === 'CHAT_MESSAGE_NOT_FOUND') {
@@ -174,7 +188,7 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
       setSyncFailed(true);
     } finally {
       loadingRequest.current = false;
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [handleAccessFailure, load, roomId, token]);
 
@@ -192,6 +206,15 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
       subscription.remove();
     };
   }, []));
+
+  useFocusEffect(useCallback(() => {
+    if (!loaded || closed) return;
+
+    const timer = setInterval(() => {
+      if (isAppActive()) void sync(true);
+    }, FOREGROUND_SYNC_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [closed, loaded, sync]));
 
   useEffect(() => {
     if (!resumePending || loading || sending || picking || deleting || closed) return;
