@@ -60,7 +60,10 @@ export default function HomeScreen() {
         </ThemedView>
 
         {session?.type === 'authenticated' && (
-          <Link href="/notifications"><ThemedText type="link">알림함</ThemedText></Link>
+          <>
+            <Link href="/notifications"><ThemedText type="link">알림함</ThemedText></Link>
+            <Link href="/my-profile"><ThemedText type="link">내 프로필</ThemedText></Link>
+          </>
         )}
         <CurrentSessionLogout />
         {Platform.OS === 'web' && <WebBadge />}
