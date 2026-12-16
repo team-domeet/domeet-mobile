@@ -58,6 +58,13 @@ export async function submitGoogleIdToken(
   endpoint: string,
   idToken: string,
 ): Promise<GoogleLoginFeedback | GoogleLoginSuccess> {
+  return submitSocialIdToken(endpoint, { provider: 'GOOGLE', idToken });
+}
+
+export async function submitSocialIdToken(
+  endpoint: string,
+  credentials: { provider: 'GOOGLE'; idToken: string } | { provider: 'KAKAO'; idToken: string; attemptId: string },
+): Promise<GoogleLoginFeedback | GoogleLoginSuccess> {
   const requestStartedAt = Date.now();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12_000);
@@ -66,7 +73,7 @@ export async function submitGoogleIdToken(
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider: 'GOOGLE', idToken }),
+      body: JSON.stringify(credentials),
       signal: controller.signal,
       redirect: 'error',
     });
