@@ -33,6 +33,10 @@ EXPO_PUBLIC_API_BASE_URL=https://<기기에서 접근 가능한 백엔드 호스
 - 백엔드 #28과 V6 마이그레이션을 적용한 서버에서 가입을 완료한 Google 계정으로 로그인합니다. `LOGGED_IN` 응답의 Access Token은 앱 메모리에 유지하고, Refresh Token은 Expo SecureStore로 OS 보안 저장소에 저장한 뒤 홈으로 이동합니다. SecureStore를 포함하려면 개발 빌드를 다시 설치합니다.
 - `SIGNUP_REQUIRED`를 반환하는 계정은 `nextStep`에 해당하는 가입 화면으로 이동합니다. 웹 개발 모드의 Google 테스트 메뉴에서도 화면 전환을 확인할 수 있습니다.
 
+## 계정 연결 문의
+
+공식 두밋 고객센터의 HTTPS 주소가 준비되면 `.env.local` 또는 빌드 환경에 `EXPO_PUBLIC_DOMEET_SUPPORT_URL`을 설정합니다. 로그인 화면의 소셜 계정 복구 안내에 계정 연결 문의 링크가 표시됩니다.
+
 ## Android 본인인증 테스트
 
 - 포트원 SDK가 사용하는 WebView를 포함하도록 `pnpm android`로 Android 개발 빌드를 다시 설치합니다.

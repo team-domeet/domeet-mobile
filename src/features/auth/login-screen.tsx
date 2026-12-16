@@ -35,6 +35,25 @@ const providers = [
   },
 ] as const;
 
+const recoveryLinks = {
+  kakao: { label: '카카오계정 복구 안내', url: 'https://accounts.kakao.com/weblogin/find_account_guide' },
+  google: { label: 'Google 계정 복구 안내', url: 'https://support.google.com/accounts/answer/7682439?hl=ko' },
+  apple: { label: 'Apple 계정 복구 안내', url: 'https://support.apple.com/ko-kr/102656' },
+} as const;
+
+function getSupportUrl(value: string | undefined): `https://${string}` | null {
+  const url = value?.trim();
+  if (!url?.startsWith('https://')) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname && !parsed.username && !parsed.password ? url as `https://${string}` : null;
+  } catch {
+    return null;
+  }
+}
+
+const supportUrl = getSupportUrl(process.env.EXPO_PUBLIC_DOMEET_SUPPORT_URL);
+
 const feedbackMessages = {
   buildRequired: 'Google 로그인은 Android 또는 iOS 개발 빌드에서 확인해 주세요.',
   configuration: 'Google 로그인 설정 또는 서버 주소를 확인해 주세요.',
@@ -51,6 +70,7 @@ export function LoginScreen() {
   const { setSession } = useSignupSession();
   const { startSession, startPreviewSession } = useMemberSession();
   const [choosingScenario, setChoosingScenario] = useState(false);
+  const [showRecovery, setShowRecovery] = useState(false);
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<keyof typeof feedbackMessages | null>(null);
   const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -191,9 +211,9 @@ export function LoginScreen() {
               <Text accessibilityRole="alert" style={styles.feedbackText}>
                 {feedbackMessages[feedback]}
               </Text>
-              {feedback === 'failure' && (
-                <Link href="https://support.google.com/accounts/answer/7682439?hl=ko" style={styles.feedbackText}>
-                  Google 계정 복구 안내
+              {feedback === 'failure' && !showRecovery && (
+                <Link href={recoveryLinks.google.url} style={styles.retry}>
+                  {recoveryLinks.google.label}
                 </Link>
               )}
               {(feedback === 'failure' || feedback === 'network' || feedback === 'serverUnavailable' || feedback === 'sessionStorage') && (
@@ -201,6 +221,20 @@ export function LoginScreen() {
                   <Text style={styles.retry}>다시 시도</Text>
                 </Pressable>
               )}
+            </View>
+          )}
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: showRecovery }}
+            onPress={() => setShowRecovery((value) => !value)} style={styles.recoveryButton}>
+            <Text style={styles.retry}>{showRecovery ? '계정 복구 안내 닫기' : '소셜 계정에 접근할 수 없나요?'}</Text>
+          </Pressable>
+          {showRecovery && (
+            <View style={styles.feedback}>
+              <Text style={styles.feedbackText}>두밋에 연결한 소셜 계정을 선택해 복구 절차를 확인해 주세요.</Text>
+              {Object.values(recoveryLinks).map(({ label, url }) => (
+                <Link key={url} href={url} style={styles.retry}>{label}</Link>
+              ))}
+              <Text style={styles.feedbackText}>두밋에 이미 연결한 다른 소셜 계정이 있다면 그 계정으로 로그인해 주세요.</Text>
+              {supportUrl && <Link href={supportUrl} style={styles.retry}>두밋 계정 연결 문의</Link>}
             </View>
           )}
         </View>
@@ -250,6 +284,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.72 },
   feedback: { alignItems: 'center', gap: 8 },
   feedbackText: { textAlign: 'center', color: '#454D5C', fontSize: 14 },
+  recoveryButton: { alignItems: 'center', justifyContent: 'center', minHeight: 44 },
   retry: { color: '#134C98', fontWeight: '700', paddingVertical: 8 },
   scrim: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: '#00000066' },
   dialog: { width: '100%', maxWidth: 360, maxHeight: '100%', padding: 18, backgroundColor: '#FFFFFF', borderRadius: 16 },
