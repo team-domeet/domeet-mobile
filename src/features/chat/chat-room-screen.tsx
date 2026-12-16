@@ -1,9 +1,9 @@
 import { randomUUID } from 'expo-crypto';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { Link } from 'expo-router';
+import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Button, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput,
+import { ActivityIndicator, AppState, Button, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput,
   useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -20,6 +20,10 @@ import { ChatSearchPanel } from './chat-search-panel';
 import { OfficialChatActions } from './official-chat-actions';
 
 type Props = { roomId: number; title?: string; token: string; official: boolean; onExpired: () => void };
+
+function isAppActive() {
+  return AppState.currentState === 'active' || AppState.currentState === null;
+}
 
 export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Props) {
   const colors = Colors[useColorScheme() === 'dark' ? 'dark' : 'light'];
@@ -39,6 +43,7 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
   const [sending, setSending] = useState(false);
   const [sendFailed, setSendFailed] = useState(false);
   const [syncFailed, setSyncFailed] = useState(false);
+  const [resumePending, setResumePending] = useState(false);
   const [hasMoreNew, setHasMoreNew] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [reportTarget, setReportTarget] = useState<number | null>(null);
@@ -55,6 +60,8 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
   const sendingRequest = useRef(false);
   const pickingRequest = useRef(false);
   const syncedThrough = useRef<number | null>(null);
+  const focused = useRef(false);
+  const visited = useRef(false);
 
   const handleAccessFailure = useCallback((error: unknown) => {
     if (error instanceof ChatRequestError && error.status === 401) {
@@ -112,10 +119,10 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
     return () => { active = false; };
   }, [load]);
 
-  async function sync() {
-    if (loadingRequest.current) return;
+  const sync = useCallback(async () => {
+    if (loadingRequest.current || sendingRequest.current || pickingRequest.current || deleteRequest.current) return;
     setSyncFailed(false);
-    const after = syncedThrough.current;
+    let after = syncedThrough.current;
     if (after === null) {
       await load();
       return;
@@ -123,26 +130,79 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
     loadingRequest.current = true;
     setLoading(true);
     try {
-      const page = await syncChatMessages(token, roomId, after);
-      const newest = page.messages.at(-1);
-      if (newest) {
+      while (focused.current && isAppActive()) {
+        const page = await syncChatMessages(token, roomId, after);
+        const newest = page.messages.at(-1);
+        if (!newest || newest.id === after) {
+          setHasMoreNew(false);
+          break;
+        }
+        if (!focused.current || !isAppActive()) break;
         await markChatRead(token, roomId, newest.id);
         syncedThrough.current = newest.id;
+        after = newest.id;
         setMessages((previous) => {
           const refreshed = new Set(page.messages.map((message) => message.id));
           return [...page.messages, ...previous.filter((item) => !refreshed.has(item.id))]
             .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id);
         });
+        setHasMoreNew(page.nextAfterMessageId !== null);
+        if (page.nextAfterMessageId === null) break;
       }
-      setHasMoreNew(page.nextAfterMessageId !== null);
     } catch (error) {
       handleAccessFailure(error);
+      if (error instanceof ChatRequestError && error.code === 'CHAT_MESSAGE_NOT_FOUND') {
+        // An anchor from a previous participation must not keep its cached history visible.
+        syncedThrough.current = null;
+        lastSource.current = null;
+        setMessages([]);
+        setCursor(null);
+        setFirstUnreadMessageId(undefined);
+        setFocusedSource(null);
+        setSearchOpen(false);
+        setReportTarget(null);
+        setActionTarget(null);
+        setHasMoreNew(false);
+        setDraft('');
+        setPending(null);
+        setPhotos([]);
+        setLoaded(false);
+        loadingRequest.current = false;
+        await load();
+        return;
+      }
       setSyncFailed(true);
     } finally {
       loadingRequest.current = false;
       setLoading(false);
     }
-  }
+  }, [handleAccessFailure, load, roomId, token]);
+
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    if (visited.current) setResumePending(true);
+    visited.current = true;
+    let previousState = AppState.currentState;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && previousState !== 'active') setResumePending(true);
+      previousState = state;
+    });
+    return () => {
+      focused.current = false;
+      subscription.remove();
+    };
+  }, []));
+
+  useEffect(() => {
+    if (!resumePending || loading || sending || picking || deleting || closed) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setResumePending(false);
+      if (focused.current && isAppActive()) void sync();
+    });
+    return () => { active = false; };
+  }, [closed, deleting, loading, picking, resumePending, sending, sync]);
 
   async function pickPhotos() {
     if (pickingRequest.current || sendingRequest.current) return;
