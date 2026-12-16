@@ -101,8 +101,12 @@ export async function reinviteChatMember(token: string, roomId: number, userId: 
   await request(token, `chat-rooms/${roomId}/participants/${userId}`, 'PUT');
 }
 
-export async function leaveOfficialChat(token: string, roomId: number) {
-  await request(token, `chat-rooms/${roomId}/participants/me`, 'DELETE');
+export function previewOfficialChatLeave(token: string, roomId: number): Promise<{ closesRoom: boolean }> {
+  return request(token, `chat-rooms/${roomId}/participants/me/leave-preview`);
+}
+
+export async function leaveOfficialChat(token: string, roomId: number, expectedClosure: boolean) {
+  await request(token, `chat-rooms/${roomId}/participants/me?expectedClosure=${expectedClosure}`, 'DELETE');
 }
 
 export function reportChatMessage(token: string, roomId: number, messageId: number, reason: ChatReportReason,
