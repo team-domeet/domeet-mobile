@@ -8,6 +8,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 
 import { listNotifications, markNotificationRead, NotificationRequestError, type InboxNotification } from './notification-api';
+import { NotificationVoteSummary } from './notification-vote-summary';
 
 type Props = { token: string; onExpired: () => void };
 
@@ -98,7 +99,10 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
                 <Link href="/chat" dismissTo><ThemedText type="link">채팅 목록</ThemedText></Link>
               </>
             )}
-            {!selected.matchRequestId &&
+            {selected.matchRequestId ? (
+              <NotificationVoteSummary key={selected.matchRequestId} token={token}
+                matchRequestId={selected.matchRequestId} onExpired={onExpired} />
+            ) :
               (selected.type === 'MATCH_VOTING_STARTED' || selected.type === 'MATCH_VOTING_REMINDER') && (
                 <ThemedText>이 알림에 연결된 투표를 열 수 없어요.</ThemedText>
               )}
