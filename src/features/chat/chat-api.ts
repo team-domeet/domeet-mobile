@@ -92,6 +92,19 @@ export async function deleteChatMessage(token: string, roomId: number, messageId
   await request(token, `chat-rooms/${roomId}/messages/${messageId}`, 'DELETE');
 }
 
+export function listReinviteCandidates(token: string, roomId: number):
+  Promise<{ userId: number; nickname: string | null }[]> {
+  return request(token, `chat-rooms/${roomId}/reinvite-candidates`);
+}
+
+export async function reinviteChatMember(token: string, roomId: number, userId: number) {
+  await request(token, `chat-rooms/${roomId}/participants/${userId}`, 'PUT');
+}
+
+export async function leaveOfficialChat(token: string, roomId: number) {
+  await request(token, `chat-rooms/${roomId}/participants/me`, 'DELETE');
+}
+
 export function reportChatMessage(token: string, roomId: number, messageId: number, reason: ChatReportReason,
   description: string): Promise<ChatReportStatus> {
   return request(token, `chat-rooms/${roomId}/messages/${messageId}/reports`, 'POST',

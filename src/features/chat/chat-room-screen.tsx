@@ -17,10 +17,11 @@ import { ChatMessagePhotos } from './chat-message-photos';
 import { ChatPhotoSelectionError, maxChatPhotos, prepareChatPhotos } from './chat-photo-selection';
 import { ChatReportPanel } from './chat-report-panel';
 import { ChatSearchPanel } from './chat-search-panel';
+import { OfficialChatActions } from './official-chat-actions';
 
-type Props = { roomId: number; title?: string; token: string; onExpired: () => void };
+type Props = { roomId: number; title?: string; token: string; official: boolean; onExpired: () => void };
 
-export function ChatRoomScreen({ roomId, title, token, onExpired }: Props) {
+export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Props) {
   const colors = Colors[useColorScheme() === 'dark' ? 'dark' : 'light'];
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -257,6 +258,8 @@ export function ChatRoomScreen({ roomId, title, token, onExpired }: Props) {
                   disabled={loading || sending} onPress={() => void sync()} />
                 <Button title="메시지 검색" disabled={loading || sending}
                   onPress={() => { setFocusedSource(null); setHighlightedMessage(null); setSearchOpen(true); }} />
+                {official && <OfficialChatActions token={token} roomId={roomId} disabled={loading || sending || picking}
+                  onAccessFailure={handleAccessFailure} />}
               </View>
             )}
             {syncFailed && !closed && <ThemedText accessibilityRole="alert">새 메시지를 확인하지 못했어요.</ThemedText>}

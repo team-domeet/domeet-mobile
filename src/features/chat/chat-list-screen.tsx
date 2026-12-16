@@ -64,7 +64,9 @@ export function ChatListScreen() {
               </>
             ) : <ThemedText>참여 중인 채팅방이 없어요.</ThemedText>}
             renderItem={({ item }) => (
-              <Link href={{ pathname: '/chat-rooms/[id]', params: { id: item.roomId, title: item.groupName } }} asChild>
+              <Link href={{ pathname: '/chat-rooms/[id]', params: {
+                id: item.roomId, title: item.groupName, roomType: item.roomType,
+              } }} asChild>
                 <Pressable accessibilityRole="link">
                   <ThemedView type="backgroundElement" style={styles.room}>
                     <ThemedText type="smallBold">{item.groupName}</ThemedText>
