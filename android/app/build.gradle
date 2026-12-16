@@ -3,6 +3,10 @@ apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 
 def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
+def kakaoNativeAppKey = System.getenv('EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY')?.trim()
+if (kakaoNativeAppKey && !(kakaoNativeAppKey ==~ /[0-9a-fA-F]{32}/)) {
+    throw new GradleException('EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY must contain a 32-character Kakao native app key.')
+}
 
 /**
  * This is the configuration block to customize your React Native Android app.
@@ -100,6 +104,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0.0"
+        resValue "string", "kakao_app_key", kakaoNativeAppKey ?: "00000000000000000000000000000000"
+        manifestPlaceholders.kakaoRedirectScheme = "kakao${kakaoNativeAppKey ?: '00000000000000000000000000000000'}"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }

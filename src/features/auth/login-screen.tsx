@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { GoogleLoginFeedback, GoogleLoginSuccess } from './google-login-api';
 import { signInWithGoogle } from './google-sign-in';
+import { signInWithKakao } from './kakao-sign-in';
 import { loginScenarios, previewSuccess, signupRoutes, type LoginScenario } from './login-preview';
 import { useMemberSession } from './member-session';
 import { useSignupSession } from './signup-session';
@@ -66,6 +67,8 @@ const feedbackMessages = {
   unavailable: '이 로그인 방식은 준비 중이에요.',
 } satisfies Record<GoogleLoginFeedback | 'sessionStorage' | 'unavailable', string>;
 
+type Provider = (typeof providers)[number]['id'];
+
 export function LoginScreen() {
   const { setSession } = useSignupSession();
   const { startSession, startPreviewSession } = useMemberSession();
@@ -73,6 +76,7 @@ export function LoginScreen() {
   const [showRecovery, setShowRecovery] = useState(false);
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<keyof typeof feedbackMessages | null>(null);
+  const [provider, setProvider] = useState<Provider>('google');
   const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const signingIn = useRef(false);
 
@@ -80,7 +84,7 @@ export function LoginScreen() {
     if (pendingTimer.current !== null) clearTimeout(pendingTimer.current);
   }, []);
 
-  async function openGoogleLoginDestination(outcome: GoogleLoginSuccess | (typeof previewSuccess)[keyof typeof previewSuccess]) {
+  async function openLoginDestination(outcome: GoogleLoginSuccess | (typeof previewSuccess)[keyof typeof previewSuccess]) {
     if (outcome.result === 'LOGGED_IN') {
       if ('accessToken' in outcome) {
         try {
@@ -120,20 +124,21 @@ export function LoginScreen() {
       } else if (scenario === 'restricted' || scenario === 'temporary') {
         router.push({ pathname: '/login-preview', params: { step: scenario } });
       } else {
-        void openGoogleLoginDestination(previewSuccess[scenario]);
+        void openLoginDestination(previewSuccess[scenario]);
       }
     }, 450);
   }
 
-  async function signIn(provider: (typeof providers)[number]['id']) {
+  async function signIn(selectedProvider: Provider) {
     if (pendingTimer.current !== null || signingIn.current) return;
     setFeedback(null);
-    if (provider !== 'google') {
+    setProvider(selectedProvider);
+    if (selectedProvider === 'apple' || (selectedProvider === 'kakao' && Platform.OS !== 'android')) {
       setFeedback('unavailable');
       return;
     }
     setSession(null);
-    if (__DEV__ && Platform.OS === 'web') {
+    if (selectedProvider === 'google' && __DEV__ && Platform.OS === 'web') {
       setChoosingScenario(true);
       return;
     }
@@ -141,9 +146,9 @@ export function LoginScreen() {
     signingIn.current = true;
     setPending(true);
     try {
-      const result = await signInWithGoogle();
+      const result = await (selectedProvider === 'kakao' ? signInWithKakao() : signInWithGoogle());
       if (typeof result === 'object') {
-        await openGoogleLoginDestination(result);
+        await openLoginDestination(result);
       } else if (result !== 'cancelled') {
         setFeedback(result);
       }
@@ -170,7 +175,7 @@ export function LoginScreen() {
         <View style={styles.actions}>
           <View style={styles.providerList}>
             {providers.map(({ id, label, background, foreground, logo }) => {
-              const isLoading = pending && id === 'google';
+              const isLoading = pending && id === provider;
 
               return (
                 <Pressable
@@ -209,15 +214,18 @@ export function LoginScreen() {
           {feedback && (
             <View style={styles.feedback}>
               <Text accessibilityRole="alert" style={styles.feedbackText}>
-                {feedbackMessages[feedback]}
+                {provider === 'kakao' && feedback === 'buildRequired' ? '카카오 로그인은 Android 개발 빌드에서 확인해 주세요.' :
+                  provider === 'kakao' && feedback === 'configuration' ? '카카오 로그인 설정 또는 서버 주소를 확인해 주세요.' :
+                    provider === 'kakao' && feedback === 'failure' ? '카카오 인증에 실패했어요. 다시 시도해 주세요.' :
+                      feedbackMessages[feedback]}
               </Text>
               {feedback === 'failure' && !showRecovery && (
-                <Link href={recoveryLinks.google.url} style={styles.retry}>
-                  {recoveryLinks.google.label}
+                <Link href={recoveryLinks[provider].url} style={styles.retry}>
+                  {recoveryLinks[provider].label}
                 </Link>
               )}
               {(feedback === 'failure' || feedback === 'network' || feedback === 'serverUnavailable' || feedback === 'sessionStorage') && (
-                <Pressable accessibilityRole="button" hitSlop={8} onPress={() => signIn('google')}>
+                <Pressable accessibilityRole="button" hitSlop={8} onPress={() => signIn(provider)}>
                   <Text style={styles.retry}>다시 시도</Text>
                 </Pressable>
               )}

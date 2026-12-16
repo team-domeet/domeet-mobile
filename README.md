@@ -37,6 +37,13 @@ EXPO_PUBLIC_API_BASE_URL=https://<기기에서 접근 가능한 백엔드 호스
 
 공식 두밋 고객센터의 HTTPS 주소가 준비되면 `.env.local` 또는 빌드 환경에 `EXPO_PUBLIC_DOMEET_SUPPORT_URL`을 설정합니다. 로그인 화면의 소셜 계정 복구 안내에 계정 연결 문의 링크가 표시됩니다.
 
+## Android 카카오 로그인 개발 빌드
+
+- 카카오 디벨로퍼스에서 카카오 로그인과 OpenID Connect를 활성화합니다. Android 패키지 `com.teamdomeet.domeet`과 사용하는 개발·릴리스 서명의 키 해시를 등록합니다.
+- Android 빌드와 Metro를 시작하는 환경에 공개 네이티브 앱 키 `EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY`를 같은 값으로 설정한 뒤 개발 앱을 다시 설치합니다. PowerShell에서는 두 터미널에 각각 `$env:EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY = '<네이티브 앱 키>'`를 설정합니다.
+- 백엔드에는 같은 앱의 네이티브 앱 키를 `DOMEET_KAKAO_CLIENT_ID`에 설정하고 `domeet.auth.social-login-attempts-enabled=true`로 로그인 시도 발급을 활성화합니다. 앱은 기존 `EXPO_PUBLIC_API_BASE_URL`을 사용합니다.
+- 기존 계정 로그인, 신규 가입 진입, 인증 취소를 각각 확인합니다. 키 변경 시 개발 앱을 다시 빌드합니다.
+
 ## Android 본인인증 테스트
 
 - 포트원 SDK가 사용하는 WebView를 포함하도록 `pnpm android`로 Android 개발 빌드를 다시 설치합니다.
