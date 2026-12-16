@@ -1,5 +1,5 @@
 import { isRunningInExpoGo } from 'expo';
-import { NativeModules } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 
 import { getAuthEndpoint } from './auth-endpoint';
 import { submitSocialIdToken, type GoogleLoginOutcome } from './google-login-api';
@@ -39,8 +39,9 @@ export async function signInWithKakao(): Promise<GoogleLoginOutcome> {
     !Number.isSafeInteger(attempt.expiresIn) || attempt.expiresIn < 1) return 'serverUnavailable';
 
   try {
-    const { login } = await import('@react-native-seoul/kakao-login');
-    const { idToken } = await login({ nonce: attempt.nonce });
+    const { login, loginWithKakaoAccount } = await import('@react-native-seoul/kakao-login');
+    const authenticate = Platform.OS === 'ios' ? loginWithKakaoAccount : login;
+    const { idToken } = await authenticate({ nonce: attempt.nonce });
     if (!idToken?.trim() || Date.now() >= startedAt + attempt.expiresIn * 1000) return 'failure';
     return submitSocialIdToken(loginEndpoint, { provider: 'KAKAO', idToken, attemptId: attempt.attemptId });
   } catch (error) {

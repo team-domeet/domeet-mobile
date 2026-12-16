@@ -325,6 +325,7 @@ fi
 					"-lc++",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "com.teamdomeet.domeet";
+				KAKAO_NATIVE_APP_KEY = "00000000000000000000000000000000";
 				PRODUCT_NAME = "domeetmobile";
 				SWIFT_OBJC_BRIDGING_HEADER = "domeetmobile/domeetmobile-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -355,6 +356,7 @@ fi
 					"-lc++",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "com.teamdomeet.domeet";
+				KAKAO_NATIVE_APP_KEY = "00000000000000000000000000000000";
 				PRODUCT_NAME = "domeetmobile";
 				SWIFT_OBJC_BRIDGING_HEADER = "domeetmobile/domeetmobile-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
