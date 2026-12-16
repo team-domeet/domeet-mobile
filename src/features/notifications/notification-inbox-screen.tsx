@@ -1,0 +1,140 @@
+import { Link, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, Button, FlatList, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
+
+import { listNotifications, markNotificationRead, NotificationRequestError, type InboxNotification } from './notification-api';
+
+type Props = { token: string; onExpired: () => void };
+
+export function NotificationInboxScreen({ token, onExpired }: Props) {
+  const [items, setItems] = useState<InboxNotification[]>([]);
+  const [beforeId, setBeforeId] = useState<number | null>(null);
+  const [selected, setSelected] = useState<InboxNotification | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState('');
+  const request = useRef(false);
+
+  const run = useCallback(async (action: () => Promise<void>, failure: string) => {
+    if (request.current) return;
+    request.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await action();
+    } catch (cause) {
+      if (cause instanceof NotificationRequestError && cause.status === 401) {
+        onExpired();
+      } else {
+        setError(failure);
+      }
+    } finally {
+      request.current = false;
+      setBusy(false);
+    }
+  }, [onExpired]);
+
+  const load = useCallback((cursor?: number) => run(async () => {
+    const page = await listNotifications(token, cursor);
+    setItems((previous) => {
+      if (cursor === undefined) return page.notifications;
+      const known = new Set(previous.map((item) => item.id));
+      return [...previous, ...page.notifications.filter((item) => !known.has(item.id))];
+    });
+    setBeforeId(page.nextBeforeId);
+    setLoaded(true);
+  }, '알림을 불러오지 못했어요. 다시 시도해 주세요.'), [run, token]);
+
+  useFocusEffect(useCallback(() => {
+    setSelected(null);
+    void load();
+  }, [load]));
+
+  function open(item: InboxNotification) {
+    void run(async () => {
+      if (!item.readAt) {
+        try {
+          await markNotificationRead(token, item.id);
+        } catch (cause) {
+          if (!(cause instanceof NotificationRequestError) || cause.status !== 404) throw cause;
+          setItems((previous) => previous.filter((entry) => entry.id !== item.id));
+          setError('이 알림은 더 이상 볼 수 없어요.');
+          return;
+        }
+        const readItem = { ...item, readAt: new Date().toISOString() };
+        setItems((previous) => previous.map((entry) => entry.id === item.id ? readItem : entry));
+        setSelected(readItem);
+      } else {
+        setSelected(item);
+      }
+    }, '알림을 열지 못했어요. 다시 시도해 주세요.');
+  }
+
+  return (
+    <ThemedView style={styles.screen}>
+      <SafeAreaView style={styles.screen}>
+        <ThemedView style={styles.section}>
+          <Link href="/home" dismissTo><ThemedText type="link">홈</ThemedText></Link>
+          <ThemedText type="subtitle">알림함</ThemedText>
+          {!!error && <ThemedText accessibilityRole="alert">{error}</ThemedText>}
+        </ThemedView>
+        {selected ? (
+          <ScrollView contentContainerStyle={styles.section}>
+            <ThemedText type="smallBold">{selected.title}</ThemedText>
+            <ThemedText>{selected.body}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">{new Date(selected.createdAt).toLocaleString()}</ThemedText>
+            {selected.chatRoomId ? (
+              <Link href={{ pathname: '/chat-rooms/[id]', params: { id: selected.chatRoomId, roomType: 'OFFICIAL' } }}>
+                <ThemedText type="link">채팅방 열기</ThemedText>
+              </Link>
+            ) : (selected.type === 'CHAT_ROOM_CLOSED' || selected.type === 'CHAT_REINVITED' || selected.type === 'MATCH_SUCCEEDED') && (
+              <>
+                <ThemedText>이 알림에 연결된 채팅방에 들어갈 수 없어요.</ThemedText>
+                <Link href="/chat" dismissTo><ThemedText type="link">채팅 목록</ThemedText></Link>
+              </>
+            )}
+            {!selected.matchRequestId &&
+              (selected.type === 'MATCH_VOTING_STARTED' || selected.type === 'MATCH_VOTING_REMINDER') && (
+                <ThemedText>이 알림에 연결된 투표를 열 수 없어요.</ThemedText>
+              )}
+            <Button title="알림 목록" onPress={() => setSelected(null)} />
+          </ScrollView>
+        ) : (
+          <FlatList
+            data={items}
+            keyExtractor={(item) => String(item.id)}
+            contentContainerStyle={styles.section}
+            refreshing={busy}
+            onRefresh={() => void load()}
+            ListEmptyComponent={busy && !loaded ? <ActivityIndicator /> : loaded ? (
+              <ThemedText>알림이 없어요.</ThemedText>
+            ) : <Button title="다시 시도" onPress={() => void load()} />}
+            ListFooterComponent={beforeId !== null ? (
+              <Button title="이전 알림 보기" disabled={busy} onPress={() => void load(beforeId)} />
+            ) : undefined}
+            renderItem={({ item }) => (
+              <Pressable accessibilityRole="button" disabled={busy} onPress={() => open(item)}>
+                <ThemedView type={item.readAt ? 'backgroundElement' : 'backgroundSelected'} style={styles.item}>
+                  <ThemedText type="smallBold">{item.title}{!item.readAt && ' · 미확인'}</ThemedText>
+                  <ThemedText numberOfLines={2}>{item.body}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">{new Date(item.createdAt).toLocaleString()}</ThemedText>
+                </ThemedView>
+              </Pressable>
+            )}
+          />
+        )}
+      </SafeAreaView>
+    </ThemedView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  section: { padding: Spacing.four, gap: Spacing.three },
+  item: { padding: Spacing.three, gap: Spacing.one, borderRadius: Spacing.three },
+});
