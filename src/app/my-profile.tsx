@@ -8,6 +8,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useMemberSession } from '@/features/auth/member-session';
 import { getMyProfile, type MyProfile } from '@/features/profile/my-profile-api';
+import { MyProfileEditor } from '@/features/profile/my-profile-editor';
 
 export default function MyProfileRoute() {
   const { session, refreshSession, refreshStatus } = useMemberSession();
@@ -33,6 +34,7 @@ export default function MyProfileRoute() {
 
 function ProfileDetails({ token, onExpired }: { token: string; onExpired: () => Promise<void> }) {
   const [attempt, setAttempt] = useState(0);
+  const [editing, setEditing] = useState(false);
   const [result, setResult] = useState<{ attempt: number; value: MyProfile | 'unavailable' | 'failed' }>();
   const current = result?.attempt === attempt ? result.value : undefined;
 
@@ -57,6 +59,14 @@ function ProfileDetails({ token, onExpired }: { token: string; onExpired: () => 
     };
   }, [attempt, onExpired, token]);
 
+  if (editing) {
+    return <MyProfileEditor token={token} onExpired={onExpired} onCancel={() => setEditing(false)}
+      onSaved={(profile) => {
+        setResult({ attempt, value: profile });
+        setEditing(false);
+      }} />;
+  }
+
   return (
     <ScrollView contentContainerStyle={styles.content}>
       {!current ? <ActivityIndicator accessibilityLabel="내 프로필 불러오는 중" /> :
@@ -79,6 +89,7 @@ function ProfileDetails({ token, onExpired }: { token: string; onExpired: () => 
                 <ThemedText>{current.bio}</ThemedText>
               </>
             ) : null}
+            <Button title="프로필 수정" onPress={() => setEditing(true)} />
           </>
         )}
     </ScrollView>
