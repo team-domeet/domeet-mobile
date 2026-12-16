@@ -133,7 +133,7 @@ export function LoginScreen() {
     if (pendingTimer.current !== null || signingIn.current) return;
     setFeedback(null);
     setProvider(selectedProvider);
-    if (selectedProvider === 'apple' || (selectedProvider === 'kakao' && Platform.OS !== 'android')) {
+    if (selectedProvider === 'apple' || (selectedProvider === 'kakao' && Platform.OS === 'web')) {
       setFeedback('unavailable');
       return;
     }
@@ -214,7 +214,7 @@ export function LoginScreen() {
           {feedback && (
             <View style={styles.feedback}>
               <Text accessibilityRole="alert" style={styles.feedbackText}>
-                {provider === 'kakao' && feedback === 'buildRequired' ? '카카오 로그인은 Android 개발 빌드에서 확인해 주세요.' :
+                {provider === 'kakao' && feedback === 'buildRequired' ? '카카오 로그인은 Android 또는 iOS 개발 빌드에서 확인해 주세요.' :
                   provider === 'kakao' && feedback === 'configuration' ? '카카오 로그인 설정 또는 서버 주소를 확인해 주세요.' :
                     provider === 'kakao' && feedback === 'failure' ? '카카오 인증에 실패했어요. 다시 시도해 주세요.' :
                       feedbackMessages[feedback]}

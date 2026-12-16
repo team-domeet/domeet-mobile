@@ -44,6 +44,13 @@ EXPO_PUBLIC_API_BASE_URL=https://<기기에서 접근 가능한 백엔드 호스
 - 백엔드에는 같은 앱의 네이티브 앱 키를 `DOMEET_KAKAO_CLIENT_ID`에 설정하고 `domeet.auth.social-login-attempts-enabled=true`로 로그인 시도 발급을 활성화합니다. 앱은 기존 `EXPO_PUBLIC_API_BASE_URL`을 사용합니다.
 - 기존 계정 로그인, 신규 가입 진입, 인증 취소를 각각 확인합니다. 키 변경 시 개발 앱을 다시 빌드합니다.
 
+## iOS 카카오 로그인 개발 빌드
+
+- 카카오 디벨로퍼스에 iOS 번들 ID `com.teamdomeet.domeet`을 등록하고 카카오 로그인 및 OpenID Connect를 활성화합니다. iOS는 카카오계정 인증 화면을 사용합니다.
+- macOS에서 `cd ios && pod install`을 실행한 뒤 `domeetmobile.xcworkspace`를 엽니다. 앱 대상의 Xcode 빌드 설정 `KAKAO_NATIVE_APP_KEY`에 네이티브 앱 키를 설정합니다. 이 값으로 Info.plist의 SDK 키와 콜백 스킴이 구성됩니다.
+- Metro와 번들 빌드 환경의 `EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY`에도 같은 공개 앱 키를 설정합니다. 백엔드는 Android와 같은 카카오 설정을 사용합니다.
+- 실제 기기에서 로그인, 신규 가입, 취소와 기존 Google 로그인 앱 전환을 확인합니다.
+
 ## Android 본인인증 테스트
 
 - 포트원 SDK가 사용하는 WebView를 포함하도록 `pnpm android`로 Android 개발 빌드를 다시 설치합니다.

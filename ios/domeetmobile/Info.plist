@@ -43,9 +43,17 @@
           <string>com.googleusercontent.apps.107183926107-439sb6ir3572snk5bpa7ahq7hvm264lc</string>
         </array>
       </dict>
+      <dict>
+        <key>CFBundleURLSchemes</key>
+        <array>
+          <string>kakao$(KAKAO_NATIVE_APP_KEY)</string>
+        </array>
+      </dict>
     </array>
     <key>CFBundleVersion</key>
     <string>1</string>
+    <key>KAKAO_APP_KEY</key>
+    <string>$(KAKAO_NATIVE_APP_KEY)</string>
     <key>LSMinimumSystemVersion</key>
     <string>12.0</string>
     <key>LSRequiresIPhoneOS</key>
