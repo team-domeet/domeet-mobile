@@ -7,7 +7,8 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 
-import { ChatRequestError, leaveOfficialChat, listReinviteCandidates, reinviteChatMember } from './chat-api';
+import { ChatRequestError, leaveOfficialChat, listReinviteCandidates, previewOfficialChatLeave,
+  reinviteChatMember } from './chat-api';
 
 type Props = {
   token: string;
@@ -21,6 +22,7 @@ export function OfficialChatActions({ token, roomId, disabled, onAccessFailure }
   const [candidates, setCandidates] = useState<Awaited<ReturnType<typeof listReinviteCandidates>> | null>(null);
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
+  const [closesRoom, setClosesRoom] = useState<boolean | null>(null);
   const request = useRef(false);
 
   async function run(action: () => Promise<void>, failure: string) {
@@ -34,6 +36,9 @@ export function OfficialChatActions({ token, roomId, disabled, onAccessFailure }
       if (error instanceof ChatRequestError && error.code === 'CHAT_REINVITE_FORBIDDEN') {
         setCandidates(null);
         setFeedback('재초대할 수 없어요. 대상 목록을 다시 확인해 주세요.');
+      } else if (error instanceof ChatRequestError && error.code === 'CHAT_ROOM_LEAVE_STATE_CHANGED') {
+        setClosesRoom(null);
+        setFeedback('채팅 참여 상태가 바뀌었어요. 퇴장 결과를 다시 확인해 주세요.');
       } else {
         onAccessFailure(error);
         setFeedback(failure);
@@ -50,6 +55,23 @@ export function OfficialChatActions({ token, roomId, disabled, onAccessFailure }
     }, '재초대 대상을 확인하지 못했어요.');
   }
 
+  function loadLeavePreview() {
+    return run(async () => {
+      const preview = await previewOfficialChatLeave(token, roomId);
+      if (typeof preview.closesRoom !== 'boolean') throw new Error('Invalid leave preview');
+      setClosesRoom(preview.closesRoom);
+    }, '퇴장 결과를 확인하지 못했어요.');
+  }
+
+  function submitLeave() {
+    if (closesRoom === null) return;
+    return run(async () => {
+      await leaveOfficialChat(token, roomId, closesRoom);
+      setPanel(null);
+      router.dismissTo('/chat');
+    }, '채팅방에서 나가지 못했어요. 다시 시도해 주세요.');
+  }
+
   function close() {
     if (!request.current) setPanel(null);
   }
@@ -57,8 +79,9 @@ export function OfficialChatActions({ token, roomId, disabled, onAccessFailure }
   return (
     <>
       <Button title="채팅방 나가기" disabled={disabled} onPress={() => {
-        setFeedback('');
+        setClosesRoom(null);
         setPanel('leave');
+        void loadLeavePreview();
       }} />
       <Button title="멤버 재초대" disabled={disabled} onPress={() => {
         setCandidates(null);
@@ -74,12 +97,17 @@ export function OfficialChatActions({ token, roomId, disabled, onAccessFailure }
                 {panel === 'leave' ? (
                   <>
                     <ThemedText type="subtitle">채팅방에서 나갈까요?</ThemedText>
-                    <ThemedText>그룹 소속은 유지돼요. 어느 한 그룹의 채팅 참여자가 0명이 되면 채팅방이 종료되고 일반 대화 기록이 삭제돼요.</ThemedText>
-                    <Button title={busy ? '나가는 중…' : '채팅방 나가기'} disabled={busy} onPress={() => void run(async () => {
-                      await leaveOfficialChat(token, roomId);
-                      setPanel(null);
-                      router.dismissTo('/chat');
-                    }, '채팅방에서 나가지 못했어요. 다시 시도해 주세요.')} />
+                    <ThemedText>그룹 소속은 유지돼요.</ThemedText>
+                    {closesRoom === true && (
+                      <ThemedText accessibilityRole="alert">나가면 채팅방이 종료되고 일반 대화 기록이 삭제돼요.</ThemedText>
+                    )}
+                    {closesRoom === null ? (
+                      <Button title={busy ? '퇴장 결과 확인 중…' : '퇴장 결과 다시 확인'}
+                        disabled={busy} onPress={() => void loadLeavePreview()} />
+                    ) : (
+                      <Button title={busy ? '나가는 중…' : closesRoom ? '나가고 채팅방 종료' : '채팅방 나가기'}
+                        disabled={busy} onPress={() => void submitLeave()} />
+                    )}
                   </>
                 ) : (
                   <>
