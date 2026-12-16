@@ -19,29 +19,34 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
-  const request = useRef(false);
+  const request = useRef<AbortController | null>(null);
 
-  const run = useCallback(async (action: () => Promise<void>, failure: string) => {
+  const run = useCallback(async (action: (signal: AbortSignal) => Promise<void>, failure: string) => {
     if (request.current) return;
-    request.current = true;
+    const controller = new AbortController();
+    request.current = controller;
     setBusy(true);
     setError('');
     try {
-      await action();
+      await action(controller.signal);
     } catch (cause) {
+      if (controller.signal.aborted) return;
       if (cause instanceof NotificationRequestError && cause.status === 401) {
         onExpired();
       } else {
         setError(failure);
       }
     } finally {
-      request.current = false;
-      setBusy(false);
+      if (request.current === controller) {
+        request.current = null;
+        setBusy(false);
+      }
     }
   }, [onExpired]);
 
-  const load = useCallback((cursor?: number) => run(async () => {
-    const page = await listNotifications(token, cursor);
+  const load = useCallback((cursor?: number) => run(async (signal) => {
+    const page = await listNotifications(token, cursor, signal);
+    if (signal.aborted) return;
     setItems((previous) => {
       if (cursor === undefined) return page.notifications;
       const known = new Set(previous.map((item) => item.id));
@@ -52,21 +57,27 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
   }, '알림을 불러오지 못했어요. 다시 시도해 주세요.'), [run, token]);
 
   useFocusEffect(useCallback(() => {
-    setSelected(null);
     void load();
+    return () => {
+      request.current?.abort();
+      request.current = null;
+      setSelected(null);
+    };
   }, [load]));
 
   function open(item: InboxNotification) {
-    void run(async () => {
+    void run(async (signal) => {
       if (!item.readAt) {
         try {
-          await markNotificationRead(token, item.id);
+          await markNotificationRead(token, item.id, signal);
         } catch (cause) {
+          if (signal.aborted) return;
           if (!(cause instanceof NotificationRequestError) || cause.status !== 404) throw cause;
           setItems((previous) => previous.filter((entry) => entry.id !== item.id));
           setError('이 알림은 더 이상 볼 수 없어요.');
           return;
         }
+        if (signal.aborted) return;
         const readItem = { ...item, readAt: new Date().toISOString() };
         setItems((previous) => previous.map((entry) => entry.id === item.id ? readItem : entry));
         setSelected(readItem);
@@ -83,6 +94,7 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
           <Link href="/home" dismissTo><ThemedText type="link">홈</ThemedText></Link>
           <ThemedText type="subtitle">알림함</ThemedText>
           {!!error && <ThemedText accessibilityRole="alert">{error}</ThemedText>}
+          {!!error && !selected && <Button title="목록 다시 불러오기" onPress={() => void load()} />}
         </ThemedView>
         {selected ? (
           <ScrollView contentContainerStyle={styles.section}>
@@ -115,9 +127,9 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
             contentContainerStyle={styles.section}
             refreshing={busy}
             onRefresh={() => void load()}
-            ListEmptyComponent={busy && !loaded ? <ActivityIndicator /> : loaded ? (
+            ListEmptyComponent={busy && !loaded ? <ActivityIndicator accessibilityLabel="알림 불러오는 중" /> : loaded && !error ? (
               <ThemedText>알림이 없어요.</ThemedText>
-            ) : <Button title="다시 시도" onPress={() => void load()} />}
+            ) : undefined}
             ListFooterComponent={beforeId !== null ? (
               <Button title="이전 알림 보기" disabled={busy} onPress={() => void load(beforeId)} />
             ) : undefined}
