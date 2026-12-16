@@ -1,0 +1,115 @@
+import { router } from 'expo-router';
+import { useRef, useState } from 'react';
+import { Button, Modal, ScrollView, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
+
+import { ChatRequestError, leaveOfficialChat, listReinviteCandidates, reinviteChatMember } from './chat-api';
+
+type Props = {
+  token: string;
+  roomId: number;
+  disabled: boolean;
+  onAccessFailure: (error: unknown) => void;
+};
+
+export function OfficialChatActions({ token, roomId, disabled, onAccessFailure }: Props) {
+  const [panel, setPanel] = useState<'leave' | 'invite' | null>(null);
+  const [candidates, setCandidates] = useState<Awaited<ReturnType<typeof listReinviteCandidates>> | null>(null);
+  const [feedback, setFeedback] = useState('');
+  const [busy, setBusy] = useState(false);
+  const request = useRef(false);
+
+  async function run(action: () => Promise<void>, failure: string) {
+    if (request.current) return;
+    request.current = true;
+    setBusy(true);
+    setFeedback('');
+    try {
+      await action();
+    } catch (error) {
+      if (error instanceof ChatRequestError && error.code === 'CHAT_REINVITE_FORBIDDEN') {
+        setCandidates(null);
+        setFeedback('재초대할 수 없어요. 대상 목록을 다시 확인해 주세요.');
+      } else {
+        onAccessFailure(error);
+        setFeedback(failure);
+      }
+    } finally {
+      request.current = false;
+      setBusy(false);
+    }
+  }
+
+  function loadCandidates() {
+    return run(async () => {
+      setCandidates(await listReinviteCandidates(token, roomId));
+    }, '재초대 대상을 확인하지 못했어요.');
+  }
+
+  function close() {
+    if (!request.current) setPanel(null);
+  }
+
+  return (
+    <>
+      <Button title="채팅방 나가기" disabled={disabled} onPress={() => {
+        setFeedback('');
+        setPanel('leave');
+      }} />
+      <Button title="멤버 재초대" disabled={disabled} onPress={() => {
+        setCandidates(null);
+        setPanel('invite');
+        void loadCandidates();
+      }} />
+      {panel && (
+        <Modal animationType="slide" onRequestClose={close}>
+          <ThemedView style={styles.screen}>
+            <SafeAreaView style={styles.screen}>
+              <ScrollView contentContainerStyle={styles.content}>
+                <Button title="닫기" disabled={busy} onPress={close} />
+                {panel === 'leave' ? (
+                  <>
+                    <ThemedText type="subtitle">채팅방에서 나갈까요?</ThemedText>
+                    <ThemedText>그룹 소속은 유지돼요. 어느 한 그룹의 채팅 참여자가 0명이 되면 채팅방이 종료되고 일반 대화 기록이 삭제돼요.</ThemedText>
+                    <Button title={busy ? '나가는 중…' : '채팅방 나가기'} disabled={busy} onPress={() => void run(async () => {
+                      await leaveOfficialChat(token, roomId);
+                      setPanel(null);
+                      router.dismissTo('/chat');
+                    }, '채팅방에서 나가지 못했어요. 다시 시도해 주세요.')} />
+                  </>
+                ) : (
+                  <>
+                    <ThemedText type="subtitle">멤버 재초대</ThemedText>
+                    {candidates?.length === 0 && <ThemedText>재초대할 멤버가 없어요.</ThemedText>}
+                    {candidates?.map(({ userId, nickname }) => (
+                      <ThemedView type="backgroundElement" style={styles.candidate} key={userId}>
+                        <ThemedText>{nickname ?? '그룹 멤버'}</ThemedText>
+                        <Button title="재초대" disabled={busy} onPress={() => void run(async () => {
+                          await reinviteChatMember(token, roomId, userId);
+                          setCandidates((current) => current?.filter((candidate) => candidate.userId !== userId) ?? null);
+                          setFeedback('재초대했어요.');
+                        }, '재초대하지 못했어요. 다시 시도해 주세요.')} />
+                      </ThemedView>
+                    ))}
+                    <Button title={busy ? '처리 중…' : '대상 다시 확인'} disabled={busy} onPress={() => void loadCandidates()} />
+                  </>
+                )}
+                {!!feedback && <ThemedText accessibilityLiveRegion="polite">{feedback}</ThemedText>}
+              </ScrollView>
+            </SafeAreaView>
+          </ThemedView>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { padding: Spacing.four, gap: Spacing.three },
+  candidate: { padding: Spacing.three, gap: Spacing.two, borderRadius: Spacing.two },
+});
