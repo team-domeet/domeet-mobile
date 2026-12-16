@@ -32,10 +32,13 @@ export class NotificationRequestError extends Error {
   }
 }
 
-async function request(token: string, path: string, method: 'GET' | 'PUT') {
+async function request(token: string, path: string, method: 'GET' | 'PUT', signal?: AbortSignal) {
   const url = getApiEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, path);
   if (!url) throw new Error('Missing notification endpoint');
   const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (signal?.aborted) cancel();
+  else signal?.addEventListener('abort', cancel);
   const timeout = setTimeout(() => controller.abort(), 12_000);
   try {
     const response = await fetch(url, {
@@ -49,18 +52,19 @@ async function request(token: string, path: string, method: 'GET' | 'PUT') {
     return method === 'GET' ? await response.json() : undefined;
   } finally {
     clearTimeout(timeout);
+    signal?.removeEventListener('abort', cancel);
   }
 }
 
-export async function listNotifications(token: string, beforeId?: number): Promise<InboxPage> {
+export async function listNotifications(token: string, beforeId?: number, signal?: AbortSignal): Promise<InboxPage> {
   const query = beforeId === undefined ? '' : `?beforeId=${beforeId}`;
-  return request(token, `notifications${query}`, 'GET');
+  return request(token, `notifications${query}`, 'GET', signal);
 }
 
-export async function markNotificationRead(token: string, notificationId: number) {
-  await request(token, `notifications/${notificationId}/read`, 'PUT');
+export async function markNotificationRead(token: string, notificationId: number, signal?: AbortSignal) {
+  await request(token, `notifications/${notificationId}/read`, 'PUT', signal);
 }
 
-export function getNotificationVoteStatus(token: string, matchRequestId: number): Promise<NotificationVoteStatus> {
-  return request(token, `match-requests/${matchRequestId}/vote-status`, 'GET');
+export function getNotificationVoteStatus(token: string, matchRequestId: number, signal?: AbortSignal): Promise<NotificationVoteStatus> {
+  return request(token, `match-requests/${matchRequestId}/vote-status`, 'GET', signal);
 }

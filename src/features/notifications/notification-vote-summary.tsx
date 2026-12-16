@@ -23,11 +23,11 @@ export function NotificationVoteSummary({ token, matchRequestId, onExpired }: Pr
   const current = result?.attempt === attempt ? result : null;
 
   useEffect(() => {
-    let active = true;
-    void getNotificationVoteStatus(token, matchRequestId).then((vote) => {
-      if (active) setResult({ attempt, vote });
+    const controller = new AbortController();
+    void getNotificationVoteStatus(token, matchRequestId, controller.signal).then((vote) => {
+      if (!controller.signal.aborted) setResult({ attempt, vote });
     }).catch((cause: unknown) => {
-      if (!active) return;
+      if (controller.signal.aborted) return;
       if (cause instanceof NotificationRequestError && cause.status === 401) {
         onExpired();
         return;
@@ -37,7 +37,7 @@ export function NotificationVoteSummary({ token, matchRequestId, onExpired }: Pr
         ? '이 투표를 볼 수 없어요.'
         : '투표 현황을 불러오지 못했어요.' });
     });
-    return () => { active = false; };
+    return () => controller.abort();
   }, [attempt, matchRequestId, onExpired, token]);
 
   return (
