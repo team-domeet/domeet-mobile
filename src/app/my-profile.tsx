@@ -1,6 +1,6 @@
 import { Redirect, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Button, ScrollView, StyleSheet } from 'react-native';
+import { ActivityIndicator, Button, RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
@@ -17,7 +17,7 @@ export default function MyProfileRoute() {
 
   return (
     <ThemedView style={styles.screen}>
-      <Stack.Screen options={{ headerShown: true, title: '내 프로필' }} />
+      {session?.type !== 'authenticated' && <Stack.Screen options={{ headerShown: true, title: '내 프로필' }} />}
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         {session?.type === 'authenticated' ? (
           <ProfileDetails key={session.accessToken} token={session.accessToken} onExpired={refreshSession} />
@@ -35,8 +35,18 @@ export default function MyProfileRoute() {
 function ProfileDetails({ token, onExpired }: { token: string; onExpired: () => Promise<void> }) {
   const [attempt, setAttempt] = useState(0);
   const [editing, setEditing] = useState(false);
-  const [result, setResult] = useState<{ attempt: number; value: MyProfile | 'unavailable' | 'failed' }>();
-  const current = result?.attempt === attempt ? result.value : undefined;
+  const [result, setResult] = useState<{
+    attempt: number;
+    profile?: MyProfile;
+    error?: 'unavailable' | 'failed';
+  }>();
+  const loading = result?.attempt !== attempt;
+  const profile = result?.profile;
+  const error = loading ? undefined : result?.error;
+
+  function reload() {
+    setAttempt((value) => value + 1);
+  }
 
   useEffect(() => {
     let active = true;
@@ -48,9 +58,9 @@ function ProfileDetails({ token, onExpired }: { token: string; onExpired: () => 
         await onExpired();
         return;
       }
-      setResult({ attempt, value });
+      setResult(value === 'unavailable' ? { attempt, error: value } : { attempt, profile: value });
     }).catch(() => {
-      if (active) setResult({ attempt, value: 'failed' });
+      if (active) setResult((previous) => ({ attempt, profile: previous?.profile, error: 'failed' }));
     }).finally(() => clearTimeout(timeout));
     return () => {
       active = false;
@@ -60,43 +70,58 @@ function ProfileDetails({ token, onExpired }: { token: string; onExpired: () => 
   }, [attempt, onExpired, token]);
 
   if (editing) {
-    return <MyProfileEditor token={token} onExpired={onExpired} onCancel={() => setEditing(false)}
-      onSaved={(profile) => {
-        setResult({ attempt, value: profile });
-        setEditing(false);
-      }} />;
+    return (
+      <>
+        <Stack.Screen options={{ headerShown: true, title: '프로필 수정', headerRight: undefined }} />
+        <MyProfileEditor token={token} onExpired={onExpired} onCancel={() => setEditing(false)}
+          onSaved={(saved) => {
+            setResult({ attempt, profile: saved });
+            setEditing(false);
+          }} />
+      </>
+    );
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      {!current ? <ActivityIndicator accessibilityLabel="내 프로필 불러오는 중" /> :
-        current === 'unavailable' || current === 'failed' ? (
+    <>
+      <Stack.Screen options={{
+        headerShown: true,
+        title: '내 프로필',
+        headerRight: profile ? () => (
+          <Button title="프로필 편집" disabled={loading} onPress={() => setEditing(true)} />
+        ) : undefined,
+      }} />
+      <ScrollView contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={Boolean(profile) && loading} onRefresh={reload} />}>
+        {!profile && loading && <ActivityIndicator accessibilityLabel="내 프로필 불러오는 중" />}
+        {error && (
           <>
-            <ThemedText accessibilityRole="alert">{current === 'unavailable'
+            <ThemedText accessibilityRole="alert">{error === 'unavailable'
               ? '내 프로필을 볼 수 없어요.' : '내 프로필을 불러오지 못했어요.'}</ThemedText>
-            {current === 'failed' && <Button title="다시 시도" onPress={() => setAttempt((value) => value + 1)} />}
-          </>
-        ) : (
-          <>
-            <ThemedText type="title">{current.nickname}</ThemedText>
-            <ThemedText type="smallBold">동네</ThemedText>
-            <ThemedText>{current.region.name}</ThemedText>
-            <ThemedText type="smallBold">관심사</ThemedText>
-            <ThemedText>{current.interests.map(({ name }) => name).join(' · ')}</ThemedText>
-            {current.bio ? (
-              <>
-                <ThemedText type="smallBold">소개</ThemedText>
-                <ThemedText>{current.bio}</ThemedText>
-              </>
-            ) : null}
-            <Button title="프로필 수정" onPress={() => setEditing(true)} />
+            <Button title="다시 시도" onPress={reload} />
           </>
         )}
-    </ScrollView>
+        {profile && (
+          <>
+            <ThemedText type="title">{profile.nickname}</ThemedText>
+            <ThemedText type="smallBold">동네</ThemedText>
+            <ThemedText>{profile.region.name}</ThemedText>
+            <ThemedText type="smallBold">관심사</ThemedText>
+            <ThemedText>{profile.interests.map(({ name }) => name).join(' · ')}</ThemedText>
+            {profile.bio ? (
+              <>
+                <ThemedText type="smallBold">소개</ThemedText>
+                <ThemedText>{profile.bio}</ThemedText>
+              </>
+            ) : null}
+          </>
+        )}
+      </ScrollView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: Spacing.four, gap: Spacing.two },
+  content: { flexGrow: 1, padding: Spacing.four, gap: Spacing.two },
 });
