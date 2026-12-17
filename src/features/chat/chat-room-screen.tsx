@@ -41,7 +41,7 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
   const colors = Colors[useColorScheme() === 'dark' ? 'dark' : 'light'];
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [awayFromLatest, setAwayFromLatest] = useState(false);
@@ -68,12 +68,11 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
   const [focusedSource, setFocusedSource] = useState<ChatMessage | null>(null);
   const list = useRef<FlatList<ChatMessage>>(null);
   const lastSource = useRef<ChatMessage | null>(null);
-  const loadingRequest = useRef(false);
+  const loadingRequest = useRef<AbortController | null>(null);
   const sendingRequest = useRef(false);
   const pickingRequest = useRef(false);
   const syncedThrough = useRef<number | null>(null);
   const focused = useRef(false);
-  const visited = useRef(false);
   const visibleMessages = useRef<number[]>([]);
 
   const rememberVisibleMessages = useCallback<NonNullable<FlatListProps<ChatMessage>['onViewableItemsChanged']>>(({ viewableItems }) => {
@@ -94,11 +93,18 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
     if (lastSource.current && deleted.has(lastSource.current.id)) lastSource.current = null;
   }, []);
 
+  const stopReading = useCallback(() => {
+    loadingRequest.current?.abort();
+    loadingRequest.current = null;
+    setLoading(false);
+  }, []);
+
   const handleAccessFailure = useCallback((error: unknown) => {
     if (error instanceof ChatRequestError && error.status === 401) {
       onExpired();
     }
     if (isUnavailableRoom(error)) {
+      stopReading();
       setMessages([]);
       setFocusedSource(null);
       setSearchOpen(false);
@@ -106,18 +112,19 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
       setActionTarget(null);
       setClosed(true);
     }
-  }, [onExpired]);
+  }, [onExpired, stopReading]);
 
   const load = useCallback(async (before?: string, quiet = false) => {
-    if (loadingRequest.current) return;
-    loadingRequest.current = true;
+    if (loadingRequest.current || !focused.current || !isAppActive()) return;
+    const controller = new AbortController();
+    loadingRequest.current = controller;
     if (!quiet) {
       setLoading(true);
       setLoadFailed(false);
     }
     try {
-      const page = await listChatMessages(token, roomId, before);
-      if (quiet && (!focused.current || !isAppActive())) return;
+      const page = await listChatMessages(token, roomId, before, controller.signal);
+      if (controller.signal.aborted || !focused.current || !isAppActive()) return;
       if (!before) {
         setFirstUnreadMessageId((current) => current === undefined ? page.firstUnreadMessageId ?? null : current);
       }
@@ -132,65 +139,64 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
       if (!before && page.messages[0]) {
         syncedThrough.current = page.messages[0].id;
         try {
-          await markChatRead(token, roomId, page.messages[0].id);
+          await markChatRead(token, roomId, page.messages[0].id, controller.signal);
         } catch (error) {
-          handleAccessFailure(error);
+          if (!controller.signal.aborted) handleAccessFailure(error);
         }
       }
-      if (quiet) setSyncFailed(false);
+      if (quiet && !controller.signal.aborted) setSyncFailed(false);
     } catch (error) {
+      if (controller.signal.aborted) return;
       handleAccessFailure(error);
       if (quiet) setSyncFailed(true);
       else setLoadFailed(true);
     } finally {
-      loadingRequest.current = false;
-      if (!quiet) setLoading(false);
+      if (loadingRequest.current === controller) {
+        loadingRequest.current = null;
+        if (!quiet) setLoading(false);
+      }
     }
   }, [handleAccessFailure, roomId, token]);
 
-  useEffect(() => {
-    let active = true;
-    void Promise.resolve().then(() => {
-      if (active) void load();
-    });
-    return () => { active = false; };
-  }, [load]);
-
   const sync = useCallback(async (quiet = false) => {
     if (loadingRequest.current || sendingRequest.current || pickingRequest.current || deleteRequest.current) return;
+    if (!focused.current || !isAppActive()) return;
     if (!quiet) setSyncFailed(false);
     let after = syncedThrough.current;
     if (after === null) {
       await load(undefined, quiet);
       return;
     }
-    loadingRequest.current = true;
+    const controller = new AbortController();
+    loadingRequest.current = controller;
     if (!quiet) setLoading(true);
     try {
-      while (focused.current && isAppActive()) {
+      while (!controller.signal.aborted && focused.current && isAppActive()) {
         const ids = new Set<number>();
         if (lastSource.current) ids.add(lastSource.current.id);
         for (const id of visibleMessages.current) {
           if (ids.size >= MAX_DELETION_CHECK_IDS) break;
           ids.add(id);
         }
-        const page = await syncChatMessages(token, roomId, after, [...ids]);
-        if (!focused.current || !isAppActive()) break;
+        const page = await syncChatMessages(token, roomId, after, [...ids], controller.signal);
+        if (controller.signal.aborted || !focused.current || !isAppActive()) return;
         applyDeletions(page.deletedMessageIds ?? []);
         const newest = page.messages.at(-1);
         if (!newest || newest.id === after) {
           setHasMoreNew(false);
           break;
         }
-        await markChatRead(token, roomId, newest.id);
+        await markChatRead(token, roomId, newest.id, controller.signal);
+        if (controller.signal.aborted || !focused.current || !isAppActive()) return;
         syncedThrough.current = newest.id;
         after = newest.id;
         setMessages((previous) => mergeSyncedMessages(previous, page.messages));
         setHasMoreNew(page.nextAfterMessageId !== null);
         if (page.nextAfterMessageId === null) break;
       }
-      setSyncFailed(false);
+      if (!controller.signal.aborted) setSyncFailed(false);
     } catch (error) {
+      if (controller.signal.aborted) return;
       handleAccessFailure(error);
       if (error instanceof ChatRequestError && error.code === 'CHAT_MESSAGE_NOT_FOUND') {
         // An anchor from a previous participation must not keep its cached history visible.
@@ -208,31 +214,34 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
         setPending(null);
         setPhotos([]);
         setLoaded(false);
-        loadingRequest.current = false;
+        loadingRequest.current = null;
         await load();
         return;
       }
       setSyncFailed(true);
     } finally {
-      loadingRequest.current = false;
-      if (!quiet) setLoading(false);
+      if (loadingRequest.current === controller) {
+        loadingRequest.current = null;
+        if (!quiet) setLoading(false);
+      }
     }
   }, [applyDeletions, handleAccessFailure, load, roomId, token]);
 
   useFocusEffect(useCallback(() => {
     focused.current = true;
-    if (visited.current) setResumePending(true);
-    visited.current = true;
+    if (isAppActive()) setResumePending(true);
     let previousState = AppState.currentState;
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active' && previousState !== 'active') setResumePending(true);
+      if (state !== 'active') stopReading();
       previousState = state;
     });
     return () => {
       focused.current = false;
+      stopReading();
       subscription.remove();
     };
-  }, []));
+  }, [stopReading]));
 
   useFocusEffect(useCallback(() => {
     if (!loaded || closed) return;
@@ -377,7 +386,7 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
           {closed ? <ThemedText style={styles.section}>이 채팅방에 더 이상 들어갈 수 없어요.</ThemedText> :
             !loaded ? (
               <ThemedView style={styles.section}>
-                {loading ? <ActivityIndicator /> : (
+                {loading || !loadFailed ? <ActivityIndicator accessibilityLabel="메시지 불러오는 중" /> : (
                   <>
                     <ThemedText accessibilityRole="alert">메시지를 불러오지 못했어요.</ThemedText>
                     <Button title="다시 시도" onPress={() => void load()} />

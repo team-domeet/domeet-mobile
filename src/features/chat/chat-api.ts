@@ -35,10 +35,14 @@ export class ChatRequestError extends Error {
   }
 }
 
-async function request(token: string, path: string, method?: 'POST' | 'PUT' | 'DELETE', body?: string | FormData) {
+async function request(token: string, path: string, method?: 'POST' | 'PUT' | 'DELETE', body?: string | FormData,
+  signal?: AbortSignal) {
   const url = getApiEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, path);
   if (!url) throw new Error('Missing chat endpoint');
   const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  else signal?.addEventListener('abort', abort);
   const multipart = body instanceof FormData;
   const timeout = setTimeout(() => controller.abort(), multipart ? 90_000 : 12_000);
   try {
@@ -60,6 +64,7 @@ async function request(token: string, path: string, method?: 'POST' | 'PUT' | 'D
     return response.status === 204 ? undefined : await response.json();
   } finally {
     clearTimeout(timeout);
+    signal?.removeEventListener('abort', abort);
   }
 }
 
@@ -67,17 +72,18 @@ export function listChatRooms(token: string): Promise<ChatRoom[]> {
   return request(token, 'chat-rooms');
 }
 
-export function listChatMessages(token: string, roomId: number, cursor?: string):
+export function listChatMessages(token: string, roomId: number, cursor?: string, signal?: AbortSignal):
   Promise<{ messages: ChatMessage[]; nextCursor: string | null; firstUnreadMessageId?: number | null }> {
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
-  return request(token, `chat-rooms/${roomId}/messages${query}`);
+  return request(token, `chat-rooms/${roomId}/messages${query}`, undefined, undefined, signal);
 }
 
-export function syncChatMessages(token: string, roomId: number, afterMessageId: number, knownMessageIds: number[]):
+export function syncChatMessages(token: string, roomId: number, afterMessageId: number, knownMessageIds: number[],
+  signal?: AbortSignal):
   Promise<{ messages: ChatMessage[]; nextAfterMessageId: number | null; deletedMessageIds?: number[] }> {
   const query = new URLSearchParams({ afterMessageId: String(afterMessageId) });
   if (knownMessageIds.length) query.set('knownMessageIds', knownMessageIds.join(','));
-  return request(token, `chat-rooms/${roomId}/messages/sync?${query}`);
+  return request(token, `chat-rooms/${roomId}/messages/sync?${query}`, undefined, undefined, signal);
 }
 
 export function searchChatMessages(token: string, roomId: number, keyword: string, cursor?: string):
@@ -152,8 +158,8 @@ export function chatPhotoEndpoint(roomId: number, messageId: number, position: n
     `chat-rooms/${roomId}/messages/${messageId}/photos/${position}`);
 }
 
-export async function markChatRead(token: string, roomId: number, messageId: number) {
-  await request(token, `chat-rooms/${roomId}/read-position`, 'PUT', JSON.stringify({ messageId }));
+export async function markChatRead(token: string, roomId: number, messageId: number, signal?: AbortSignal) {
+  await request(token, `chat-rooms/${roomId}/read-position`, 'PUT', JSON.stringify({ messageId }), signal);
 }
 
 export function isUnavailableRoom(error: unknown) {
