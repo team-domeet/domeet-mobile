@@ -437,6 +437,7 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
                           onAccessibilityAction={(event) => {
                             if (event.nativeEvent.actionName === 'actions') openMessageActions(item);
                           }}>
+                          {item.senderUserId === null && <ThemedText type="small" themeColor="textSecondary">탈퇴한 사용자</ThemedText>}
                           {item.content ? <ThemedText>{item.content}</ThemedText> : null}
                           <ThemedText type="small" themeColor="textSecondary">
                             {new Date(item.createdAt).toLocaleString()}

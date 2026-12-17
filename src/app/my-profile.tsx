@@ -1,4 +1,4 @@
-import { Redirect, Stack } from 'expo-router';
+import { Link, Redirect, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Button, RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -116,6 +116,7 @@ function ProfileDetails({ token, onExpired }: { token: string; onExpired: () => 
             ) : null}
           </>
         )}
+        <Link href="/account-withdrawal"><ThemedText type="link">회원 탈퇴</ThemedText></Link>
       </ScrollView>
     </>
   );
