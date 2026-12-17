@@ -7,11 +7,13 @@ import { useMemberSession } from '@/features/auth/member-session';
 
 import { syncAndroidPushToken } from './push-registration-api';
 import { PushRegistrationContext } from './push-registration-context';
+import { useAndroidPushInboxNavigation } from './use-android-push-inbox-navigation';
 
 type Reconcile = { prompt?: boolean; rotatedToken?: DevicePushToken };
 const enabled = process.env.EXPO_PUBLIC_ANDROID_PUSH_ENABLED === 'true' && !isRunningInExpoGo();
 
 export function PushRegistrationProvider({ children }: PropsWithChildren) {
+  useAndroidPushInboxNavigation(enabled);
   const { session } = useMemberSession();
   const accessToken = session?.type === 'authenticated' ? session.accessToken : null;
   const [permission, setPermission] = useState<NotificationPermissionsStatus | null>(null);
