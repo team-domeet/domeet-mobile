@@ -16,6 +16,9 @@ export type GroupDetail = {
   isFavorite: boolean;
 };
 
+export type GroupCard = Pick<GroupDetail, 'id' | 'name' | 'region' | 'interests' | 'memberCount'>;
+type GroupPage = { groups: GroupCard[]; nextCursor: string | null };
+
 export class GroupRequestError extends Error {
   constructor(readonly status: number) {
     super('Group request failed');
@@ -49,6 +52,14 @@ export async function selectMyGroup(token: string, groupId: number, signal: Abor
 
 export async function getGroupDetail(token: string, groupId: number, signal: AbortSignal): Promise<GroupDetail> {
   return (await request(token, `groups/${groupId}`, signal)).json();
+}
+
+export async function listGroups(token: string, name: string, cursor: string | null, signal: AbortSignal): Promise<GroupPage> {
+  const query = new URLSearchParams();
+  if (name) query.set('name', name);
+  if (cursor) query.set('cursor', cursor);
+  const encoded = query.toString();
+  return (await request(token, encoded ? `groups?${encoded}` : 'groups', signal)).json();
 }
 
 export async function setGroupFavorite(token: string, groupId: number, favorite: boolean, signal: AbortSignal) {

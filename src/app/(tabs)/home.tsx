@@ -1,109 +1,69 @@
-import * as Device from 'expo-device';
 import { Link } from 'expo-router';
-import { Platform, StyleSheet } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Button, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { CurrentSessionLogout } from '@/features/auth/current-session-logout';
 import { useMemberSession } from '@/features/auth/member-session';
-
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+import { GroupDiscoveryList } from '@/features/groups/group-discovery-list';
+import { useTheme } from '@/hooks/use-theme';
 
 export default function HomeScreen() {
-  const { session } = useMemberSession();
+  const { session, refreshSession, refreshStatus } = useMemberSession();
+  const [search, setSearch] = useState('');
+  const theme = useTheme();
+  const name = search.trim();
+  const authenticated = session?.type === 'authenticated';
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {session?.type === 'authenticated' && (
-          <>
-            <Link href="/notifications"><ThemedText type="link">알림함</ThemedText></Link>
-            <Link href="/my-profile"><ThemedText type="link">내 프로필</ThemedText></Link>
-          </>
+    <ThemedView style={styles.screen}>
+      <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+        <View style={styles.header}>
+          <ThemedText type="subtitle" accessibilityRole="header">그룹 탐색</ThemedText>
+          {authenticated && (
+            <>
+              <View style={styles.links}>
+                <Link href="/notifications"><ThemedText type="linkPrimary">알림함</ThemedText></Link>
+                <Link href="/my-profile"><ThemedText type="linkPrimary">내 프로필</ThemedText></Link>
+              </View>
+              <TextInput
+                accessibilityLabel="그룹명 검색"
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder="그룹명 검색"
+                placeholderTextColor={theme.textSecondary}
+                returnKeyType="search"
+                maxLength={100}
+                style={[styles.search, { color: theme.text, backgroundColor: theme.backgroundElement }]}
+                value={search}
+                onChangeText={setSearch}
+              />
+            </>
+          )}
+          {session && <CurrentSessionLogout />}
+        </View>
+        {authenticated ? (
+          <GroupDiscoveryList key={JSON.stringify([session.accessToken, name])}
+            token={session.accessToken} name={name} onExpired={refreshSession} />
+        ) : (
+          <View style={styles.header}>
+            {refreshStatus === 'pending' ? <ActivityIndicator accessibilityLabel="로그인 상태 확인 중" /> :
+              refreshStatus === 'failed' ? (
+                <Button title="로그인 상태 다시 확인" onPress={() => void refreshSession()} />
+              ) : <ThemedText>그룹을 보려면 로그인해 주세요.</ThemedText>}
+          </View>
         )}
-        <CurrentSessionLogout />
-        {Platform.OS === 'web' && <WebBadge />}
       </SafeAreaView>
     </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+  screen: { flex: 1 },
+  header: { paddingHorizontal: Spacing.four, paddingTop: Spacing.three, gap: Spacing.two },
+  links: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.three },
+  search: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, borderRadius: Spacing.two, fontSize: 16, minHeight: 44 },
 });
