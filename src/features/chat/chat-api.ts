@@ -15,6 +15,7 @@ export type ChatRoom = {
 
 export type ChatMessage = {
   id: number;
+  senderUserId?: number | null;
   content: string;
   createdAt: string;
   unreadParticipantCount?: number;

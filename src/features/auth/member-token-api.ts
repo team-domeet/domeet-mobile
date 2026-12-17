@@ -1,4 +1,4 @@
-import { getAuthEndpoint } from './auth-endpoint';
+import { getApiEndpoint, getAuthEndpoint } from './auth-endpoint';
 
 export function parseMemberTokens(body: object, requestStartedAt: number) {
   if (
@@ -19,6 +19,31 @@ export function parseMemberTokens(body: object, requestStartedAt: number) {
 export type MemberTokens = NonNullable<ReturnType<typeof parseMemberTokens>>;
 
 export type LogoutScope = 'current' | 'all';
+
+export class WithdrawalRequestError extends Error {
+  constructor(readonly status: number) {
+    super('Account withdrawal failed');
+  }
+}
+
+export async function withdrawMember(accessToken: string) {
+  const endpoint = getApiEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, 'users/me');
+  if (!endpoint) throw new Error('Missing withdrawal endpoint');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20_000);
+  try {
+    const response = await fetch(endpoint, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      credentials: 'omit',
+      redirect: 'error',
+      signal: controller.signal,
+    });
+    if (response.status !== 204) throw new WithdrawalRequestError(response.status);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export async function logoutMember(accessToken: string, scope: LogoutScope) {
   const endpoint = getAuthEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL,
