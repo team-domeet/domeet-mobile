@@ -5,6 +5,7 @@ import { useColorScheme } from 'react-native';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { MemberSessionProvider } from '@/features/auth/member-session';
 import { SignupSessionProvider } from '@/features/auth/signup-session';
+import { PushRegistrationProvider } from '@/features/notifications/push-registration-provider';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -15,7 +16,9 @@ export default function RootLayout() {
       <AnimatedSplashOverlay />
       <SignupSessionProvider>
         <MemberSessionProvider>
-          <Stack screenOptions={{ headerShown: false }} />
+          <PushRegistrationProvider>
+            <Stack screenOptions={{ headerShown: false }} />
+          </PushRegistrationProvider>
         </MemberSessionProvider>
       </SignupSessionProvider>
     </ThemeProvider>
