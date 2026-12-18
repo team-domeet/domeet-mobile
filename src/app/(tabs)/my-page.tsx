@@ -20,6 +20,7 @@ export default function MyPage() {
           {session?.type === 'authenticated' ? (
             <>
               <Link href="/my-profile"><ThemedText type="linkPrimary">내 프로필</ThemedText></Link>
+              <Link href="/recent-groups"><ThemedText type="linkPrimary">최근 본 그룹</ThemedText></Link>
               <MyGroups key={session.accessToken} token={session.accessToken} refreshSession={refreshSession} />
             </>
           ) : (
