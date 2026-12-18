@@ -8,6 +8,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useMemberSession } from '@/features/auth/member-session';
 import { getMatchVoteStatus, MatchingRequestError, submitMatchVote, type MatchVoteStatus, type VoteChoice } from '@/features/matching/matching-api';
+import { PublicGroupProfiles } from '@/features/profile/public-group-profiles';
 
 const labels: Record<MatchVoteStatus['status'], string> = {
   VOTING: '투표 진행 중',
@@ -133,6 +134,7 @@ function MatchVote({ token, matchId, refreshSession }: {
               </Link>
               <ThemedText>찬성 {group.approveCount} / 유효 투표자 {group.eligibleVoterCount}명</ThemedText>
               <ThemedText type="small">필요 찬성 {Math.ceil(group.eligibleVoterCount / 2)}명</ThemedText>
+              <PublicGroupProfiles token={token} groupId={group.groupId} refreshSession={refreshSession} />
             </ThemedView>
           ))}
           {canVote ? (
