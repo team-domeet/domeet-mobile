@@ -1,6 +1,7 @@
 import { fetch as expoFetch } from 'expo/fetch';
 
 import { getApiEndpoint } from '@/features/auth/auth-endpoint';
+import type { ReportReason, ReportStatus } from '@/features/reports/report-api';
 
 export type ChatRoom = {
   roomId: number;
@@ -26,8 +27,8 @@ export type ChatMessage = {
 
 export type OutgoingMessage = { clientMessageId: string; content: string };
 export type OutgoingPhotos = { clientMessageId: string; photos: readonly Blob[] };
-export type ChatReportReason = 'ABUSE' | 'SEXUAL_CONTENT' | 'SPAM' | 'IMPERSONATION' | 'OTHER';
-export type ChatReportStatus = { reportId: number; status: 'RECEIVED' | 'REVIEWING' | 'COMPLETED' };
+export type ChatReportReason = ReportReason;
+export type ChatReportStatus = ReportStatus;
 
 export class ChatRequestError extends Error {
   constructor(readonly status: number, readonly code?: string) {

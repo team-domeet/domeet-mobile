@@ -10,6 +10,8 @@ import { useMemberSession } from '@/features/auth/member-session';
 import { getGroupDetail, setGroupFavorite } from '@/features/groups/group-api';
 import { useGroupResource } from '@/features/groups/use-group-resource';
 import { MatchRequestAction } from '@/features/matching/match-request-action';
+import { PublicGroupProfiles } from '@/features/profile/public-group-profiles';
+import { GroupReportAction } from '@/features/reports/group-report-action';
 
 export default function GroupDetailRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -68,16 +70,12 @@ function GroupDetails({ token, groupId, refreshSession }: {
           <ThemedText>{group.interests.map(({ name }) => name).join(' · ')}</ThemedText>
         </>
       )}
-      {group.members.length > 0 && (
-        <>
-          <ThemedText type="smallBold">멤버</ThemedText>
-          <ThemedText>{group.members.map(({ nickname }) => nickname).join(' · ')}</ThemedText>
-        </>
-      )}
+      <PublicGroupProfiles token={token} groupId={groupId} refreshSession={refreshSession} />
       <Button title={group.isFavorite ? '관심 해제' : '관심 등록'} disabled={saving}
         onPress={() => void update((signal) => setGroupFavorite(token, groupId, !group.isFavorite, signal))} />
       {actionError && <ThemedText accessibilityRole="alert">관심 상태를 변경하지 못했어요.</ThemedText>}
       <MatchRequestAction token={token} groupId={groupId} refreshSession={refreshSession} />
+      <GroupReportAction token={token} groupId={groupId} refreshSession={refreshSession} />
     </>
   );
 }
