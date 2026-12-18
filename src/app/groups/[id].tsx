@@ -9,6 +9,7 @@ import { Spacing } from '@/constants/theme';
 import { useMemberSession } from '@/features/auth/member-session';
 import { getGroupDetail, setGroupFavorite } from '@/features/groups/group-api';
 import { useGroupResource } from '@/features/groups/use-group-resource';
+import { MatchRequestAction } from '@/features/matching/match-request-action';
 
 export default function GroupDetailRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -76,6 +77,7 @@ function GroupDetails({ token, groupId, refreshSession }: {
       <Button title={group.isFavorite ? '관심 해제' : '관심 등록'} disabled={saving}
         onPress={() => void update((signal) => setGroupFavorite(token, groupId, !group.isFavorite, signal))} />
       {actionError && <ThemedText accessibilityRole="alert">관심 상태를 변경하지 못했어요.</ThemedText>}
+      <MatchRequestAction token={token} groupId={groupId} refreshSession={refreshSession} />
     </>
   );
 }

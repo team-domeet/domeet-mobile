@@ -114,8 +114,13 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
               </>
             )}
             {selected.matchRequestId ? (
-              <NotificationVoteSummary key={selected.matchRequestId} token={token}
-                matchRequestId={selected.matchRequestId} onExpired={onExpired} />
+              <>
+                <NotificationVoteSummary key={selected.matchRequestId} token={token}
+                  matchRequestId={selected.matchRequestId} onExpired={onExpired} />
+                <Link href={{ pathname: '/match-votes/[id]', params: { id: String(selected.matchRequestId) } }}>
+                  <ThemedText type="link">매칭 투표 현황 열기</ThemedText>
+                </Link>
+              </>
             ) :
               (selected.type === 'MATCH_VOTING_STARTED' || selected.type === 'MATCH_VOTING_REMINDER') && (
                 <ThemedText>이 알림에 연결된 투표를 열 수 없어요.</ThemedText>

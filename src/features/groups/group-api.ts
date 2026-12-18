@@ -2,7 +2,7 @@ import { getApiEndpoint } from '@/features/auth/auth-endpoint';
 
 export type MyGroups = {
   selectedGroupId: number | null;
-  groups: { groupId: number; name: string }[];
+  groups: { groupId: number; name: string; memberCount: number }[];
 };
 
 export type GroupDetail = {
