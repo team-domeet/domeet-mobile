@@ -10,6 +10,18 @@ export type MatchVoteStatus = {
   groups: { groupId: number; eligibleVoterCount: number; approveCount: number }[];
 };
 
+export type ActiveMatchVote = {
+  matchRequestId: number;
+  requesterGroupId: number;
+  requesterGroupName: string;
+  targetGroupId: number;
+  targetGroupName: string;
+  status: 'VOTING';
+  hasVoted: boolean;
+  expiresAt: string;
+  remainingSeconds: number;
+};
+
 export class MatchingRequestError extends Error {
   constructor(readonly status: number, readonly code?: string) {
     super('Matching request failed');
@@ -40,6 +52,10 @@ export function createMatchRequest(token: string, groupId: number, signal: Abort
 
 export function getMatchVoteStatus(token: string, matchRequestId: number, signal: AbortSignal): Promise<MatchVoteStatus> {
   return request(token, `match-requests/${matchRequestId}/vote-status`, signal, 'GET');
+}
+
+export function listActiveMatchVotes(token: string, signal: AbortSignal): Promise<{ votes: ActiveMatchVote[] }> {
+  return request(token, 'users/me/active-match-votes', signal, 'GET');
 }
 
 export async function submitMatchVote(token: string, matchRequestId: number, choice: VoteChoice, signal: AbortSignal) {
