@@ -9,6 +9,7 @@ import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useMemberSession } from '@/features/auth/member-session';
 import { getMyGroups, selectMyGroup } from '@/features/groups/group-api';
 import { useGroupResource } from '@/features/groups/use-group-resource';
+import { ActiveMatchVoteCards } from '@/features/matching/active-match-vote-cards';
 
 export default function MyPage() {
   const { session, refreshSession, refreshStatus } = useMemberSession();
@@ -22,6 +23,7 @@ export default function MyPage() {
               <Link href="/my-profile"><ThemedText type="linkPrimary">내 프로필</ThemedText></Link>
               <Link href="/recent-groups"><ThemedText type="linkPrimary">최근 본 그룹</ThemedText></Link>
               <MyGroups key={session.accessToken} token={session.accessToken} refreshSession={refreshSession} />
+              <ActiveMatchVoteCards key={`votes:${session.accessToken}`} token={session.accessToken} refreshSession={refreshSession} />
             </>
           ) : (
             <ThemedText>{refreshStatus === 'pending' ? '로그인 상태를 확인하고 있어요.' : '내 그룹을 보려면 로그인해 주세요.'}</ThemedText>
