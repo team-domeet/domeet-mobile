@@ -19,6 +19,14 @@ export type GroupDetail = {
 export type GroupCard = Pick<GroupDetail, 'id' | 'name' | 'region' | 'interests' | 'memberCount'>;
 type GroupPage = { groups: GroupCard[]; nextCursor: string | null };
 
+export type RecentGroup = {
+  groupId: number;
+  name: string;
+  region: { code: string; name: string };
+  memberCount: number;
+  viewedAt: string;
+};
+
 export class GroupRequestError extends Error {
   constructor(readonly status: number) {
     super('Group request failed');
@@ -60,6 +68,14 @@ export async function listGroups(token: string, name: string, cursor: string | n
   if (cursor) query.set('cursor', cursor);
   const encoded = query.toString();
   return (await request(token, encoded ? `groups?${encoded}` : 'groups', signal)).json();
+}
+
+export async function listRecentGroups(token: string, signal: AbortSignal): Promise<{ groups: RecentGroup[] }> {
+  return (await request(token, 'users/me/recent-groups', signal)).json();
+}
+
+export async function deleteRecentGroup(token: string, groupId: number, signal: AbortSignal) {
+  await request(token, `users/me/recent-groups/${groupId}`, signal, 'DELETE');
 }
 
 export async function setGroupFavorite(token: string, groupId: number, favorite: boolean, signal: AbortSignal) {
