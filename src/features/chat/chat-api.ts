@@ -73,6 +73,14 @@ export function listChatRooms(token: string, signal?: AbortSignal): Promise<Chat
   return request(token, 'chat-rooms', undefined, undefined, signal);
 }
 
+export async function refreshChatView(token: string, roomId: number, viewId: string) {
+  await request(token, `chat-rooms/${roomId}/views/${viewId}`, 'PUT');
+}
+
+export async function clearChatView(token: string, viewId: string) {
+  await request(token, `chat-rooms/views/${viewId}`, 'DELETE');
+}
+
 export function listChatMessages(token: string, roomId: number, cursor?: string, signal?: AbortSignal):
   Promise<{ messages: ChatMessage[]; nextCursor: string | null; firstUnreadMessageId?: number | null }> {
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
