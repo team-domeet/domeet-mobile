@@ -39,8 +39,8 @@ function Back({ label = '뒤로', onPress }: { label?: string; onPress?: () => v
 }
 
 export function AccountRestrictionScreen() {
-  const { session, refreshStatus } = useMemberSession();
-  const { status, retry } = useRestriction(session?.type === 'authenticated' ? session.accessToken : null);
+  const { session, refreshStatus, refreshSession } = useMemberSession();
+  const { status, retry } = useRestriction(session?.type === 'authenticated' ? session.accessToken : null, refreshSession);
   if (!session && refreshStatus === 'pending') return <ActivityIndicator accessibilityLabel="로그인 상태 확인 중" />;
   if (session?.type !== 'authenticated') return <Redirect href="/" />;
   if (status.kind === 'none') return <Redirect href="/home" />;
@@ -58,14 +58,16 @@ export function AccountRestrictionScreen() {
       )}
       {status.kind === 'formal' && (
         <>
-          <Text style={styles.subtitle}>{status.sanction.type === 'SUSPEND_7D' ? '7일 정지' : '30일 정지'}</Text>
+          <Text style={styles.subtitle}>{status.sanction.type === 'PERMANENT' ? '영구 정지'
+            : status.sanction.type === 'SUSPEND_7D' ? '7일 정지' : '30일 정지'}</Text>
           <Text style={styles.body}>{status.sanction.reason}</Text>
-          <Text style={styles.body}>종료 예정 {date(status.sanction.endsAt)}</Text>
+          {status.sanction.endsAt && <Text style={styles.body}>종료 예정 {date(status.sanction.endsAt)}</Text>}
           <SignupPrimaryButton label="이의제기 또는 진행 상태 확인"
             onPress={() => router.push({ pathname: '/sanction-appeal/[id]', params: { id: String(status.sanction.id) } })} />
         </>
       )}
       <Back label="이용 상태 다시 확인" onPress={retry} />
+      <Back label="제재 알림" onPress={() => router.push('/sanction-notices')} />
       <CurrentSessionLogout />
     </Screen>
   );
@@ -208,7 +210,7 @@ export function SanctionAppealScreen({ id }: { id: number }) {
 }
 
 export function SanctionNoticesScreen() {
-  const { session, refreshStatus } = useMemberSession();
+  const { session, refreshStatus, refreshSession } = useMemberSession();
   const token = session?.type === 'authenticated' ? session.accessToken : null;
   const [items, setItems] = useState<Notice[]>([]);
   const [cursor, setCursor] = useState<number | null>(null);
@@ -228,12 +230,13 @@ export function SanctionNoticesScreen() {
       setCursor(page.nextBeforeId);
       setLoaded(true);
     } catch (error) {
+      if (error instanceof SanctionsApiError && error.status === 401) void refreshSession();
       setNotice(appealError(error));
     } finally {
       active.current = false;
       setBusy(false);
     }
-  }, [token]);
+  }, [refreshSession, token]);
 
   useEffect(() => {
     if (!token) return;
@@ -251,6 +254,25 @@ export function SanctionNoticesScreen() {
 
   if (!session && refreshStatus === 'pending') return <ActivityIndicator accessibilityLabel="로그인 상태 확인 중" />;
   if (!token) return <Redirect href="/" />;
+
+  async function openNotice(item: Notice) {
+    if (!token || active.current) return;
+    active.current = true;
+    setBusy(true);
+    try {
+      if (!item.readAt) {
+        await markNoticeRead(token, item.id);
+        setItems(previous => previous.map(row => row.id === item.id ? { ...row, readAt: new Date().toISOString() } : row));
+      }
+      if (item.sanctionId) router.push({ pathname: '/sanction-appeal/[id]', params: { id: String(item.sanctionId) } });
+    } catch (error) {
+      if (error instanceof SanctionsApiError && error.status === 401) void refreshSession();
+      setNotice(appealError(error));
+    } finally {
+      active.current = false;
+      setBusy(false);
+    }
+  }
   return (
     <Screen title="제재 알림">
       <Back />
@@ -258,14 +280,7 @@ export function SanctionNoticesScreen() {
       {(busy || (!loaded && !notice)) && <ActivityIndicator accessibilityLabel="제재 알림 확인 중" />}
       {loaded && !items.length && !cursor && <Text style={styles.body}>제재 알림이 없어요.</Text>}
       {items.map(item => (
-        <Pressable key={item.id} accessibilityRole="button" style={styles.card} onPress={() => {
-          if (!item.readAt) {
-            void markNoticeRead(token, item.id).then(() => {
-              setItems(previous => previous.map(row => row.id === item.id ? { ...row, readAt: new Date().toISOString() } : row));
-            }).catch(error => setNotice(appealError(error)));
-          }
-          if (item.sanctionId) router.push({ pathname: '/sanction-appeal/[id]', params: { id: String(item.sanctionId) } });
-        }}>
+        <Pressable key={item.id} accessibilityRole="button" style={styles.card} disabled={busy} onPress={() => void openNotice(item)}>
           <Text style={styles.subtitle}>{item.title}{item.readAt ? '' : ' · 미확인'}</Text>
           <Text style={styles.body}>{item.body}</Text>
         </Pressable>

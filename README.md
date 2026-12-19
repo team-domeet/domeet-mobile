@@ -33,6 +33,24 @@ EXPO_PUBLIC_API_BASE_URL=https://<기기에서 접근 가능한 백엔드 호스
 - 백엔드 #28과 V6 마이그레이션을 적용한 서버에서 가입을 완료한 Google 계정으로 로그인합니다. `LOGGED_IN` 응답의 Access Token은 앱 메모리에 유지하고, Refresh Token은 Expo SecureStore로 OS 보안 저장소에 저장한 뒤 홈으로 이동합니다. SecureStore를 포함하려면 개발 빌드를 다시 설치합니다.
 - `SIGNUP_REQUIRED`를 반환하는 계정은 `nextStep`에 해당하는 가입 화면으로 이동합니다. 웹 개발 모드의 Google 테스트 메뉴에서도 화면 전환을 확인할 수 있습니다.
 
+## 계정 연결 문의
+
+공식 두밋 고객센터의 HTTPS 주소가 준비되면 `.env.local` 또는 빌드 환경에 `EXPO_PUBLIC_DOMEET_SUPPORT_URL`을 설정합니다. 로그인 화면의 소셜 계정 복구 안내에 계정 연결 문의 링크가 표시됩니다.
+
+## Android 카카오 로그인 개발 빌드
+
+- 카카오 디벨로퍼스에서 카카오 로그인과 OpenID Connect를 활성화합니다. Android 패키지 `com.teamdomeet.domeet`과 사용하는 개발·릴리스 서명의 키 해시를 등록합니다.
+- Android 빌드와 Metro를 시작하는 환경에 공개 네이티브 앱 키 `EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY`를 같은 값으로 설정한 뒤 개발 앱을 다시 설치합니다. PowerShell에서는 두 터미널에 각각 `$env:EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY = '<네이티브 앱 키>'`를 설정합니다.
+- 백엔드에는 같은 앱의 네이티브 앱 키를 `DOMEET_KAKAO_CLIENT_ID`에 설정하고 `domeet.auth.social-login-attempts-enabled=true`로 로그인 시도 발급을 활성화합니다. 앱은 기존 `EXPO_PUBLIC_API_BASE_URL`을 사용합니다.
+- 기존 계정 로그인, 신규 가입 진입, 인증 취소를 각각 확인합니다. 키 변경 시 개발 앱을 다시 빌드합니다.
+
+## Android 기기 푸시 등록
+
+- Firebase에 Android 패키지 `com.teamdomeet.domeet`을 등록하고 `google-services.json`을 `android/app/`에 둡니다. 이 파일은 Git에서 제외됩니다.
+- Metro 또는 번들 빌드 환경에 `EXPO_PUBLIC_ANDROID_PUSH_ENABLED=true`를 설정하고 Android 개발 앱을 다시 설치합니다. 백엔드는 푸시 토큰 API와 Flyway V39가 적용된 버전을 연결합니다.
+- 로그인하고 알림함에서 기기 알림을 허용합니다. 앱이 백엔드에 FCM 기기 토큰을 등록합니다. 이후 시스템 설정에서 권한을 끄고 앱으로 돌아오면 등록을 해제합니다.
+- 실제 푸시를 수신하려면 백엔드에 FCM 발송 기능과 동일 Firebase 프로젝트의 서버 자격 설정이 필요합니다.
+
 ## Android 본인인증 테스트
 
 - 포트원 SDK가 사용하는 WebView를 포함하도록 `pnpm android`로 Android 개발 빌드를 다시 설치합니다.

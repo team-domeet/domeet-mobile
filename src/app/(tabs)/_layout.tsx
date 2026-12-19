@@ -6,8 +6,8 @@ import { useMemberSession } from '@/features/auth/member-session';
 import { useRestriction } from '@/features/sanctions/use-restriction';
 
 export default function MemberTabsLayout() {
-  const { session, refreshStatus } = useMemberSession();
-  const { status, retry } = useRestriction(session?.type === 'authenticated' ? session.accessToken : null);
+  const { session, refreshStatus, refreshSession } = useMemberSession();
+  const { status, retry } = useRestriction(session?.type === 'authenticated' ? session.accessToken : null, refreshSession);
   if (session?.type === 'preview') return <AppTabs />;
   if (!session && refreshStatus !== 'pending') return <Redirect href="/" />;
   if (status.kind === 'formal' || status.kind === 'temporary') return <Redirect href="/account-restriction" />;

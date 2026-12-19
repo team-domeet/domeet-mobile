@@ -2,7 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import { logoutMember, refreshMemberTokens, type MemberTokens } from './member-token-api';
+import { logoutMember, LogoutRequestError, refreshMemberTokens, withdrawMember, type LogoutScope, type MemberTokens } from './member-token-api';
 
 type MemberSession =
   | { type: 'authenticated'; accessToken: string; expiresAt: number }
@@ -16,8 +16,10 @@ const MemberSessionContext = createContext<{
   refreshSession: () => Promise<void>;
   startSession: (login: MemberTokens) => Promise<void>;
   startPreviewSession: () => void;
-  logout: () => Promise<void>;
+  logout: (scope?: LogoutScope) => Promise<void>;
   loggingOut: boolean;
+  withdraw: () => Promise<void>;
+  withdrawing: boolean;
 } | null>(null);
 
 export function MemberSessionProvider({ children }: PropsWithChildren) {
@@ -28,7 +30,10 @@ export function MemberSessionProvider({ children }: PropsWithChildren) {
   const refreshRequest = useRef<Promise<void> | null>(null);
   const rotatedTokens = useRef<MemberTokens | null>(null);
   const logoutRequest = useRef<Promise<void> | null>(null);
+  const withdrawalRequest = useRef<Promise<void> | null>(null);
+  const localCleanupPending = useRef(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
 
   const startSession = useCallback(async ({ accessToken, refreshToken, expiresAt }: MemberTokens) => {
     if (expiresAt <= Date.now()) throw new Error('Access token expired');
@@ -36,13 +41,37 @@ export function MemberSessionProvider({ children }: PropsWithChildren) {
     setSession({ type: 'authenticated', accessToken, expiresAt });
   }, []);
 
+  const clearStoredSession = useCallback(async () => {
+    await SecureStore.deleteItemAsync(refreshTokenKey, storageOptions);
+    localCleanupPending.current = false;
+  }, []);
+
+  async function finishSessionCleanup() {
+    rotatedTokens.current = null;
+    localCleanupPending.current = true;
+    setRefreshStatus('pending');
+    setSession(null);
+    try {
+      await clearStoredSession();
+      setRefreshStatus('idle');
+    } catch {
+      setRefreshStatus('failed');
+    }
+  }
+
   const refreshSession = useCallback(() => {
     if (logoutRequest.current) return logoutRequest.current.catch(() => {});
+    if (withdrawalRequest.current) return withdrawalRequest.current.catch(() => {});
     if (refreshRequest.current) return refreshRequest.current;
     const request = Promise.resolve().then(async () => {
       setRefreshStatus('pending');
       setSession(null);
       try {
+        if (localCleanupPending.current) {
+          await clearStoredSession();
+          setRefreshStatus('idle');
+          return;
+        }
         // The server has already rotated the token if only the local write failed.
         const storedToken = rotatedTokens.current?.refreshToken ?? await SecureStore.getItemAsync(refreshTokenKey, storageOptions);
         if (!storedToken) {
@@ -67,14 +96,14 @@ export function MemberSessionProvider({ children }: PropsWithChildren) {
     });
     refreshRequest.current = request;
     return request;
-  }, [startSession]);
+  }, [clearStoredSession, startSession]);
 
   useEffect(() => {
     if (Platform.OS !== 'web') void refreshSession();
   }, [refreshSession]);
 
   useEffect(() => {
-    if (session?.type !== 'authenticated' || loggingOut) return;
+    if (session?.type !== 'authenticated' || loggingOut || withdrawing) return;
     const timer = setTimeout(() => void refreshSession(), Math.max(0, session.expiresAt - Date.now()));
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active' && session.expiresAt <= Date.now()) void refreshSession();
@@ -83,10 +112,11 @@ export function MemberSessionProvider({ children }: PropsWithChildren) {
       clearTimeout(timer);
       subscription.remove();
     };
-  }, [loggingOut, refreshSession, session]);
+  }, [loggingOut, refreshSession, session, withdrawing]);
 
-  function logout() {
+  function logout(scope: LogoutScope = 'current') {
     if (logoutRequest.current) return logoutRequest.current;
+    if (withdrawalRequest.current) return Promise.reject(new Error('Account withdrawal in progress'));
     if (refreshRequest.current) return Promise.reject(new Error('Session refresh in progress'));
     if (!session) return Promise.resolve();
 
@@ -94,8 +124,27 @@ export function MemberSessionProvider({ children }: PropsWithChildren) {
       setLoggingOut(true);
       try {
         if (session.type === 'authenticated') {
-          await logoutMember(session.accessToken);
-          await SecureStore.deleteItemAsync(refreshTokenKey, storageOptions);
+          try {
+            await logoutMember(session.accessToken, scope);
+          } catch (error) {
+            if (!(error instanceof LogoutRequestError) || error.status !== 401) throw error;
+            const pending = rotatedTokens.current;
+            const storedToken = pending?.refreshToken ?? await SecureStore.getItemAsync(refreshTokenKey, storageOptions);
+            const refreshed = pending && pending.expiresAt > Date.now() ? pending
+              : storedToken ? await refreshMemberTokens(storedToken) : 'rejected';
+            if (refreshed === 'rejected') {
+              if (scope === 'all') throw error;
+              // Both credentials are rejected. There is no usable current session to restore.
+              await finishSessionCleanup();
+              return;
+            }
+            rotatedTokens.current = refreshed;
+            await startSession(refreshed);
+            rotatedTokens.current = null;
+            await logoutMember(refreshed.accessToken, scope);
+          }
+          await finishSessionCleanup();
+          return;
         }
         rotatedTokens.current = null;
         setSession(null);
@@ -108,13 +157,33 @@ export function MemberSessionProvider({ children }: PropsWithChildren) {
     return request;
   }
 
+  function withdraw() {
+    if (withdrawalRequest.current) return withdrawalRequest.current;
+    if (session?.type !== 'authenticated' || refreshRequest.current || logoutRequest.current) {
+      return Promise.reject(new Error('Cannot withdraw without an active member session'));
+    }
+
+    const request = Promise.resolve().then(async () => {
+      setWithdrawing(true);
+      try {
+        await withdrawMember(session.accessToken);
+        await finishSessionCleanup();
+      } finally {
+        withdrawalRequest.current = null;
+        setWithdrawing(false);
+      }
+    });
+    withdrawalRequest.current = request;
+    return request;
+  }
+
   function startPreviewSession() {
     setSession({ type: 'preview' });
   }
 
   return (
     <MemberSessionContext.Provider value={{
-      session, refreshStatus, refreshSession, startSession, startPreviewSession, logout, loggingOut,
+      session, refreshStatus, refreshSession, startSession, startPreviewSession, logout, loggingOut, withdraw, withdrawing,
     }}>
       {children}
     </MemberSessionContext.Provider>

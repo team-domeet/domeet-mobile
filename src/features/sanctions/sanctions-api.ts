@@ -4,7 +4,7 @@ import type { ImagePickerAsset } from 'expo-image-picker';
 import { getApiEndpoint } from '@/features/auth/auth-endpoint';
 import type { IdentityAttempt } from '@/features/auth/signup-identity-api';
 
-type Suspension = { id: number; type: 'SUSPEND_7D' | 'SUSPEND_30D'; reason: string; endsAt: string };
+type Suspension = { id: number; type: 'SUSPEND_7D' | 'SUSPEND_30D' | 'PERMANENT'; reason: string; endsAt: string | null };
 export type Restriction =
   | { kind: 'formal'; sanction: Suspension }
   | { kind: 'temporary'; startsAt: string; endsAt: string }
@@ -29,6 +29,9 @@ async function request<T>(token: string, path: string, options?: RequestInit): P
   const url = getApiEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, path);
   if (!url) throw new SanctionsApiError(0);
   const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (options?.signal?.aborted) cancel();
+  else options?.signal?.addEventListener('abort', cancel);
   const timeout = setTimeout(() => controller.abort(), 15_000);
   try {
     const response = await fetch(url, {
@@ -45,6 +48,7 @@ async function request<T>(token: string, path: string, options?: RequestInit): P
     return await response.json() as T;
   } finally {
     clearTimeout(timeout);
+    options?.signal?.removeEventListener('abort', cancel);
   }
 }
 
@@ -52,11 +56,11 @@ function appealPath(id: number) {
   return `users/me/sanctions/${id}/appeals`;
 }
 
-export async function readRestriction(token: string): Promise<Restriction> {
-  const formal = await request<Suspension>(token, 'users/me/suspension');
+export async function readRestriction(token: string, signal?: AbortSignal): Promise<Restriction> {
+  const formal = await request<Suspension>(token, 'users/me/suspension', { signal });
   if (formal) return { kind: 'formal', sanction: formal };
   const temporary = await request<{ restricted: boolean; startsAt: string; endsAt: string }>(
-    token, 'users/me/temporary-restriction',
+    token, 'users/me/temporary-restriction', { signal },
   );
   if (!temporary) throw new SanctionsApiError(0);
   return temporary.restricted ? { kind: 'temporary', startsAt: temporary.startsAt, endsAt: temporary.endsAt } : { kind: 'none' };

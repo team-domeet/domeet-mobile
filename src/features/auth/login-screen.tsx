@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { Link, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { GoogleLoginFeedback, GoogleLoginSuccess } from './google-login-api';
 import { signInWithGoogle } from './google-sign-in';
+import { signInWithKakao } from './kakao-sign-in';
 import { loginScenarios, previewSuccess, signupRoutes, type LoginScenario } from './login-preview';
 import { useMemberSession } from './member-session';
 import { useSignupSession } from './signup-session';
@@ -35,6 +36,25 @@ const providers = [
   },
 ] as const;
 
+const recoveryLinks = {
+  kakao: { label: '카카오계정 복구 안내', url: 'https://accounts.kakao.com/weblogin/find_account_guide' },
+  google: { label: 'Google 계정 복구 안내', url: 'https://support.google.com/accounts/answer/7682439?hl=ko' },
+  apple: { label: 'Apple 계정 복구 안내', url: 'https://support.apple.com/ko-kr/102656' },
+} as const;
+
+function getSupportUrl(value: string | undefined): `https://${string}` | null {
+  const url = value?.trim();
+  if (!url?.startsWith('https://')) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname && !parsed.username && !parsed.password ? url as `https://${string}` : null;
+  } catch {
+    return null;
+  }
+}
+
+const supportUrl = getSupportUrl(process.env.EXPO_PUBLIC_DOMEET_SUPPORT_URL);
+
 const feedbackMessages = {
   buildRequired: 'Google 로그인은 Android 또는 iOS 개발 빌드에서 확인해 주세요.',
   configuration: 'Google 로그인 설정 또는 서버 주소를 확인해 주세요.',
@@ -47,12 +67,16 @@ const feedbackMessages = {
   unavailable: '이 로그인 방식은 준비 중이에요.',
 } satisfies Record<GoogleLoginFeedback | 'sessionStorage' | 'unavailable', string>;
 
+type Provider = (typeof providers)[number]['id'];
+
 export function LoginScreen() {
   const { setSession } = useSignupSession();
   const { startSession, startPreviewSession } = useMemberSession();
   const [choosingScenario, setChoosingScenario] = useState(false);
+  const [showRecovery, setShowRecovery] = useState(false);
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<keyof typeof feedbackMessages | null>(null);
+  const [provider, setProvider] = useState<Provider>('google');
   const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const signingIn = useRef(false);
 
@@ -60,7 +84,7 @@ export function LoginScreen() {
     if (pendingTimer.current !== null) clearTimeout(pendingTimer.current);
   }, []);
 
-  async function openGoogleLoginDestination(outcome: GoogleLoginSuccess | (typeof previewSuccess)[keyof typeof previewSuccess]) {
+  async function openLoginDestination(outcome: GoogleLoginSuccess | (typeof previewSuccess)[keyof typeof previewSuccess]) {
     if (outcome.result === 'LOGGED_IN') {
       if ('accessToken' in outcome) {
         try {
@@ -100,20 +124,21 @@ export function LoginScreen() {
       } else if (scenario === 'restricted' || scenario === 'temporary') {
         router.push({ pathname: '/login-preview', params: { step: scenario } });
       } else {
-        void openGoogleLoginDestination(previewSuccess[scenario]);
+        void openLoginDestination(previewSuccess[scenario]);
       }
     }, 450);
   }
 
-  async function signIn(provider: (typeof providers)[number]['id']) {
+  async function signIn(selectedProvider: Provider) {
     if (pendingTimer.current !== null || signingIn.current) return;
     setFeedback(null);
-    if (provider !== 'google') {
+    setProvider(selectedProvider);
+    if (selectedProvider === 'apple' || (selectedProvider === 'kakao' && Platform.OS !== 'android')) {
       setFeedback('unavailable');
       return;
     }
     setSession(null);
-    if (__DEV__ && Platform.OS === 'web') {
+    if (selectedProvider === 'google' && __DEV__ && Platform.OS === 'web') {
       setChoosingScenario(true);
       return;
     }
@@ -121,9 +146,9 @@ export function LoginScreen() {
     signingIn.current = true;
     setPending(true);
     try {
-      const result = await signInWithGoogle();
+      const result = await (selectedProvider === 'kakao' ? signInWithKakao() : signInWithGoogle());
       if (typeof result === 'object') {
-        await openGoogleLoginDestination(result);
+        await openLoginDestination(result);
       } else if (result !== 'cancelled') {
         setFeedback(result);
       }
@@ -150,7 +175,7 @@ export function LoginScreen() {
         <View style={styles.actions}>
           <View style={styles.providerList}>
             {providers.map(({ id, label, background, foreground, logo }) => {
-              const isLoading = pending && id === 'google';
+              const isLoading = pending && id === provider;
 
               return (
                 <Pressable
@@ -189,13 +214,35 @@ export function LoginScreen() {
           {feedback && (
             <View style={styles.feedback}>
               <Text accessibilityRole="alert" style={styles.feedbackText}>
-                {feedbackMessages[feedback]}
+                {provider === 'kakao' && feedback === 'buildRequired' ? '카카오 로그인은 Android 개발 빌드에서 확인해 주세요.' :
+                  provider === 'kakao' && feedback === 'configuration' ? '카카오 로그인 설정 또는 서버 주소를 확인해 주세요.' :
+                    provider === 'kakao' && feedback === 'failure' ? '카카오 인증에 실패했어요. 다시 시도해 주세요.' :
+                      feedbackMessages[feedback]}
               </Text>
+              {feedback === 'failure' && !showRecovery && (
+                <Link href={recoveryLinks[provider].url} style={styles.retry}>
+                  {recoveryLinks[provider].label}
+                </Link>
+              )}
               {(feedback === 'failure' || feedback === 'network' || feedback === 'serverUnavailable' || feedback === 'sessionStorage') && (
-                <Pressable accessibilityRole="button" hitSlop={8} onPress={() => signIn('google')}>
+                <Pressable accessibilityRole="button" hitSlop={8} onPress={() => signIn(provider)}>
                   <Text style={styles.retry}>다시 시도</Text>
                 </Pressable>
               )}
+            </View>
+          )}
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: showRecovery }}
+            onPress={() => setShowRecovery((value) => !value)} style={styles.recoveryButton}>
+            <Text style={styles.retry}>{showRecovery ? '계정 복구 안내 닫기' : '소셜 계정에 접근할 수 없나요?'}</Text>
+          </Pressable>
+          {showRecovery && (
+            <View style={styles.feedback}>
+              <Text style={styles.feedbackText}>두밋에 연결한 소셜 계정을 선택해 복구 절차를 확인해 주세요.</Text>
+              {Object.values(recoveryLinks).map(({ label, url }) => (
+                <Link key={url} href={url} style={styles.retry}>{label}</Link>
+              ))}
+              <Text style={styles.feedbackText}>두밋에 이미 연결한 다른 소셜 계정이 있다면 그 계정으로 로그인해 주세요.</Text>
+              {supportUrl && <Link href={supportUrl} style={styles.retry}>두밋 계정 연결 문의</Link>}
             </View>
           )}
         </View>
@@ -245,6 +292,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.72 },
   feedback: { alignItems: 'center', gap: 8 },
   feedbackText: { textAlign: 'center', color: '#454D5C', fontSize: 14 },
+  recoveryButton: { alignItems: 'center', justifyContent: 'center', minHeight: 44 },
   retry: { color: '#134C98', fontWeight: '700', paddingVertical: 8 },
   scrim: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: '#00000066' },
   dialog: { width: '100%', maxWidth: 360, maxHeight: '100%', padding: 18, backgroundColor: '#FFFFFF', borderRadius: 16 },
