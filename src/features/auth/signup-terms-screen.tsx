@@ -9,7 +9,7 @@ import { LoginDestinationScreen } from './login-destination-screen';
 import { SignupPrimaryButton } from './signup-primary-button';
 import { useSignupSession } from './signup-session';
 import { signupTerms, type SignupTerm } from './signup-terms';
-import { submitSignupTerms, type SignupTermsResult } from './signup-terms-api';
+import { fetchSignupTerms, submitSignupTerms, type SignupTermsCatalog, type SignupTermsResult } from './signup-terms-api';
 
 type TermId = SignupTerm['id'];
 
@@ -19,7 +19,7 @@ const submissionMessages = {
   conflict: '현재 가입 상태에서는 약관을 제출할 수 없어요. 로그인 화면에서 다시 시작해 주세요.',
   unavailable: '지금은 약관 동의를 저장할 수 없어요. 잠시 후 다시 시도해 주세요.',
   network: '서버에 연결할 수 없어요. 연결을 확인하고 다시 시도해 주세요.',
-} satisfies Record<Exclude<SignupTermsResult, 'accepted' | 'invalidToken'>, string>;
+} satisfies Record<Exclude<SignupTermsResult, 'accepted' | 'profile' | 'interests' | 'invalidToken'>, string>;
 
 export function SignupTermsScreen() {
   const { session, setSession } = useSignupSession();
@@ -28,7 +28,34 @@ export function SignupTermsScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [submissionError, setSubmissionError] = useState<keyof typeof submissionMessages | null>(null);
   const request = useRef<AbortController | null>(null);
-  const allRequiredAccepted = signupTerms.every(({ id }) => accepted[id] === true);
+  const [catalog, setCatalog] = useState<{ token: string; value: SignupTermsCatalog } | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const token = session?.type === 'preview' ? null : session?.token;
+  const currentCatalog = catalog?.token === token ? catalog?.value : null;
+  const terms = session?.type === 'preview' ? signupTerms : currentCatalog?.terms ?? [];
+  const isDraft = session?.type === 'preview' || currentCatalog?.draft === true;
+  const allRequiredAccepted = terms.length > 0 && terms.every(({ id }) => accepted[id] === true);
+
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    let active = true;
+    fetchSignupTerms(controller).then((value) => {
+      if (active) {
+        setAccepted({});
+        setDocument(null);
+        setLoadFailed(false);
+        setCatalog({ token, value });
+      }
+    }).catch(() => {
+      if (active) setLoadFailed(true);
+    });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [token, revision]);
 
   useEffect(() => () => {
     request.current?.abort();
@@ -63,18 +90,23 @@ export function SignupTermsScreen() {
     setSubmitting(true);
     setSubmissionError(null);
 
-    const consents = signupTerms.map(({ id, version }) => ({ id, version }));
+    const consents = terms.map(({ id, version }) => ({ id, version }));
     const result = await submitSignupTerms(session.token, consents, controller);
     if (request.current !== controller) return;
 
     request.current = null;
     setSubmitting(false);
-    if (result === 'accepted') {
-      router.replace({ pathname: '/signup/[step]', params: { step: 'identity' } });
+    if (result === 'accepted' || result === 'profile' || result === 'interests') {
+      router.replace({ pathname: '/signup/[step]', params: { step: result === 'accepted' ? 'identity' : result } });
     } else if (result === 'invalidToken') {
       setSession(null);
     } else {
       setSubmissionError(result);
+      if (result === 'invalidConsents') {
+        setCatalog(null);
+        setAccepted({});
+        setRevision((current) => current + 1);
+      }
     }
   }
 
@@ -92,23 +124,28 @@ export function SignupTermsScreen() {
         <Text accessibilityRole="header" style={styles.title}>{'서비스 이용을 위해\n약관에 동의해 주세요'}</Text>
         <Text style={styles.secondary}>{'안전하고 즐거운 만남을 위해\n아래 약관에 동의해 주세요.'}</Text>
 
+        {terms.length === 0 && (
+          loadFailed ? <Pressable accessibilityRole="button" onPress={() => { setLoadFailed(false); setRevision((current) => current + 1); }}>
+            <Text accessibilityRole="alert" style={styles.link}>약관을 불러오지 못했어요. 다시 시도</Text>
+          </Pressable> : <Text style={styles.secondary}>약관 불러오는 중…</Text>
+        )}
         <View style={styles.terms}>
           <Pressable
             accessibilityRole="checkbox"
-            accessibilityState={{ checked: allRequiredAccepted, disabled: submitting }}
-            disabled={submitting}
-            onPress={() => setAccepted(allRequiredAccepted ? {} : Object.fromEntries(signupTerms.map(({ id }) => [id, true])))}
+            accessibilityState={{ checked: allRequiredAccepted, disabled: submitting || terms.length === 0 }}
+            disabled={submitting || terms.length === 0}
+            onPress={() => setAccepted(allRequiredAccepted ? {} : Object.fromEntries(terms.map(({ id }) => [id, true])))}
             style={[styles.term, styles.allTerms]}>
             <View style={[styles.checkbox, allRequiredAccepted && styles.checked]}>
               {allRequiredAccepted && <Text style={styles.checkmark}>✓</Text>}
             </View>
             <Text style={[styles.label, styles.allTermsLabel]}>약관 전체 동의</Text>
           </Pressable>
-          {signupTerms.map((term) => (
+          {terms.map((term) => (
             <View key={term.id} style={styles.row}>
               <Pressable
                 accessibilityRole="checkbox"
-                accessibilityState={{ checked: accepted[term.id] === true, disabled: submitting }}
+                accessibilityState={{ checked: accepted[term.id] === true, disabled: submitting || terms.length === 0 }}
                 disabled={submitting}
                 onPress={() => toggleTerm(term.id)}
                 style={styles.term}>
@@ -146,7 +183,7 @@ export function SignupTermsScreen() {
               <Text style={styles.link}>닫기</Text>
             </Pressable>
             <Text accessibilityRole="header" style={styles.title}>{document?.title}</Text>
-            <Text style={styles.secondary}>검토용 초안</Text>
+            {isDraft && <Text style={styles.secondary}>검토용 초안</Text>}
             {document?.paragraphs.map((paragraph) => <Text key={paragraph} style={styles.body}>{paragraph}</Text>)}
           </ScrollView>
         </SafeAreaView>
