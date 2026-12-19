@@ -126,7 +126,8 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
             )}
             {selected.chatRoomId ? (
               <Button title="채팅방 열기" disabled={busy} onPress={() => openChatRoom(selected.chatRoomId!)} />
-            ) : (selected.type === 'CHAT_ROOM_CLOSED' || selected.type === 'CHAT_REINVITED' || selected.type === 'MATCH_SUCCEEDED') && (
+            ) : (selected.type === 'CHAT_ROOM_CLOSED' || selected.type === 'CHAT_REINVITED' ||
+              selected.type === 'CHAT_NEW_MESSAGE' || selected.type === 'MATCH_SUCCEEDED') && (
               <>
                 <ThemedText>이 알림에 연결된 채팅방에 들어갈 수 없어요.</ThemedText>
                 <Link href="/chat" dismissTo><ThemedText type="link">채팅 목록</ThemedText></Link>
