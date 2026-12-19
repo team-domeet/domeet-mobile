@@ -11,6 +11,26 @@ if (kakaoNativeAppKey && !(kakaoNativeAppKey ==~ /[0-9a-fA-F]{32}/)) {
     throw new GradleException('EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY must contain a 32-character Kakao native app key.')
 }
 
+def releaseSigning = [
+    storeFile: System.getenv('DOMEET_ANDROID_UPLOAD_KEYSTORE'),
+    storePassword: System.getenv('DOMEET_ANDROID_UPLOAD_STORE_PASSWORD'),
+    keyAlias: System.getenv('DOMEET_ANDROID_UPLOAD_KEY_ALIAS'),
+    keyPassword: System.getenv('DOMEET_ANDROID_UPLOAD_KEY_PASSWORD')
+]
+def suppliedSigningValues = releaseSigning.values().count { it != null && !it.isBlank() }
+if (suppliedSigningValues != 0 && suppliedSigningValues != releaseSigning.size()) {
+    throw new GradleException('Android upload signing requires all four DOMEET_ANDROID_UPLOAD_* settings.')
+}
+def hasReleaseSigning = suppliedSigningValues == releaseSigning.size()
+if (hasReleaseSigning && !file(releaseSigning.storeFile).isFile()) {
+    throw new GradleException('Android upload keystore file was not found.')
+}
+def releaseVersionCode = System.getenv('DOMEET_ANDROID_VERSION_CODE') ?: '1'
+if (!(releaseVersionCode ==~ /[1-9][0-9]*/) || new BigInteger(releaseVersionCode) > 2100000000) {
+    throw new GradleException('DOMEET_ANDROID_VERSION_CODE must be from 1 to 2100000000.')
+}
+def releaseVersionName = System.getenv('DOMEET_ANDROID_VERSION_NAME')?.trim() ?: '1.0.0'
+
 /**
  * This is the configuration block to customize your React Native Android app.
  * By default you don't need to apply any configuration, just uncomment the lines you need.
@@ -105,14 +125,22 @@ android {
         applicationId 'com.teamdomeet.domeet'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0.0"
+        versionCode releaseVersionCode.toInteger()
+        versionName releaseVersionName
         resValue "string", "kakao_app_key", kakaoNativeAppKey ?: "00000000000000000000000000000000"
         manifestPlaceholders.kakaoRedirectScheme = "kakao${kakaoNativeAppKey ?: '00000000000000000000000000000000'}"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
     signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(releaseSigning.storeFile)
+                storePassword releaseSigning.storePassword
+                keyAlias releaseSigning.keyAlias
+                keyPassword releaseSigning.keyPassword
+            }
+        }
         debug {
             def localDebugKeystore = file('debug.keystore')
             if (localDebugKeystore.exists()) {
@@ -128,6 +156,9 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds
