@@ -20,6 +20,12 @@ export type MemberTokens = NonNullable<ReturnType<typeof parseMemberTokens>>;
 
 export type LogoutScope = 'current' | 'all';
 
+export class LogoutRequestError extends Error {
+  constructor(readonly status: number) {
+    super('Logout unavailable');
+  }
+}
+
 export class WithdrawalRequestError extends Error {
   constructor(readonly status: number) {
     super('Account withdrawal failed');
@@ -58,8 +64,8 @@ export async function logoutMember(accessToken: string, scope: LogoutScope) {
       redirect: 'error',
       signal: controller.signal,
     });
-    if (response.status === 204 || (scope === 'current' && response.status === 401)) return;
-    throw new Error('Logout unavailable');
+    if (response.status === 204) return;
+    throw new LogoutRequestError(response.status);
   } finally {
     clearTimeout(timer);
   }
