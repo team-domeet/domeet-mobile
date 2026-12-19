@@ -18,6 +18,7 @@ import { ChatPhotoSelectionError, maxChatPhotos, prepareChatPhotos } from './cha
 import { ChatReportPanel } from './chat-report-panel';
 import { ChatSearchPanel } from './chat-search-panel';
 import { OfficialChatActions } from './official-chat-actions';
+import { useChatViewPresence } from './use-chat-view-presence';
 
 type Props = { roomId: number; title?: string; token: string; official: boolean; onExpired: () => void };
 
@@ -47,6 +48,7 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
   const [awayFromLatest, setAwayFromLatest] = useState(false);
   const [firstUnreadMessageId, setFirstUnreadMessageId] = useState<number | null>();
   const [closed, setClosed] = useState(false);
+  useChatViewPresence(token, roomId, !closed);
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState<OutgoingMessage | OutgoingPhotos | null>(null);
   const [photos, setPhotos] = useState<ReturnType<typeof prepareChatPhotos>>([]);
