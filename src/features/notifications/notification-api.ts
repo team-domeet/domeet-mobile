@@ -9,6 +9,7 @@ export type InboxNotification = {
   readAt: string | null;
   chatRoomId: number | null;
   matchRequestId: number | null;
+  sanctionId?: number | null;
 };
 
 type InboxPage = { notifications: InboxNotification[]; nextBeforeId: number | null };

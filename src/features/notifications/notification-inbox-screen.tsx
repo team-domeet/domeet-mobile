@@ -103,6 +103,11 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
             <ThemedText type="smallBold">{selected.title}</ThemedText>
             <ThemedText>{selected.body}</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">{new Date(selected.createdAt).toLocaleString()}</ThemedText>
+            {selected.sanctionId && selected.type.startsWith('SANCTION_') && (
+              <Link href={{ pathname: '/sanction-appeal/[id]', params: { id: String(selected.sanctionId) } }}>
+                <ThemedText type="link">이의제기 및 처리 상태 확인</ThemedText>
+              </Link>
+            )}
             {selected.chatRoomId ? (
               <Link href={{ pathname: '/chat-rooms/[id]', params: { id: selected.chatRoomId, roomType: 'OFFICIAL' } }}>
                 <ThemedText type="link">채팅방 열기</ThemedText>
