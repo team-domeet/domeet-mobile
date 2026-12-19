@@ -4,7 +4,7 @@ export const signupTerms = [
     version: 'draft-1',
     title: '서비스 이용약관',
     paragraphs: [
-      '두밋은 친구 그룹이 다른 그룹을 탐색하고, 양쪽 그룹의 투표를 거쳐 대화를 시작할 수 있는 서비스입니다. 만 19세 이상만 가입할 수 있습니다.',
+      '두밋은 친구 그룹이 다른 그룹을 탐색하고, 양쪽 그룹의 투표를 거쳐 대화를 시작할 수 있는 서비스입니다. 연 나이 19세 이상만 가입할 수 있습니다.',
       '회원은 타인을 사칭하거나 다른 회원을 괴롭히는 행위, 불법 콘텐츠 게시, 스팸 전송을 해서는 안 됩니다.',
       '회원은 다른 회원·그룹·메시지를 신고할 수 있습니다. 운영자는 신고를 검토한 뒤 필요한 이용 제한을 적용할 수 있으며, 회원은 제한 안내에서 이의제기 방법을 확인할 수 있습니다.',
       '회원은 앱에서 탈퇴할 수 있습니다. 운영자 정보, 공식 문의처, 시행일은 출시 전에 확정합니다.',
@@ -23,4 +23,9 @@ export const signupTerms = [
   },
 ] as const;
 
-export type SignupTerm = (typeof signupTerms)[number];
+export type SignupTerm = {
+  id: 'service' | 'privacy';
+  version: string;
+  title: string;
+  paragraphs: readonly string[];
+};
