@@ -69,8 +69,8 @@ async function request(token: string, path: string, method?: 'POST' | 'PUT' | 'D
   }
 }
 
-export function listChatRooms(token: string): Promise<ChatRoom[]> {
-  return request(token, 'chat-rooms');
+export function listChatRooms(token: string, signal?: AbortSignal): Promise<ChatRoom[]> {
+  return request(token, 'chat-rooms', undefined, undefined, signal);
 }
 
 export function listChatMessages(token: string, roomId: number, cursor?: string, signal?: AbortSignal):
