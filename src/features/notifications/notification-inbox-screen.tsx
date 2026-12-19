@@ -1,4 +1,4 @@
-import { Link, useFocusEffect } from 'expo-router';
+import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Button, FlatList, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { ChatRequestError, listChatRooms } from '@/features/chat/chat-api';
 
 import { listNotifications, markNotificationRead, NotificationRequestError, type InboxNotification } from './notification-api';
 import { NotificationVoteSummary } from './notification-vote-summary';
@@ -14,6 +15,7 @@ import { PushPermissionAction } from './push-permission-action';
 type Props = { token: string; onExpired: () => void };
 
 export function NotificationInboxScreen({ token, onExpired }: Props) {
+  const router = useRouter();
   const [items, setItems] = useState<InboxNotification[]>([]);
   const [beforeId, setBeforeId] = useState<number | null>(null);
   const [selected, setSelected] = useState<InboxNotification | null>(null);
@@ -32,7 +34,7 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
       await action(controller.signal);
     } catch (cause) {
       if (controller.signal.aborted) return;
-      if (cause instanceof NotificationRequestError && cause.status === 401) {
+      if ((cause instanceof NotificationRequestError || cause instanceof ChatRequestError) && cause.status === 401) {
         onExpired();
       } else {
         setError(failure);
@@ -88,6 +90,20 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
     }, '알림을 열지 못했어요. 다시 시도해 주세요.');
   }
 
+  function openChatRoom(roomId: number) {
+    void run(async (signal) => {
+      const rooms = await listChatRooms(token, signal);
+      if (signal.aborted) return;
+      const room = rooms.find((candidate) => candidate.roomId === roomId);
+      if (!room) {
+        setSelected((item) => item ? { ...item, chatRoomId: null } : item);
+        setError('이 알림에 연결된 채팅방에 들어갈 수 없어요.');
+        return;
+      }
+      router.push({ pathname: '/chat-rooms/[id]', params: { id: String(room.roomId), roomType: room.roomType, title: room.groupName } });
+    }, '채팅방을 확인하지 못했어요. 다시 시도해 주세요.');
+  }
+
   return (
     <ThemedView style={styles.screen}>
       <SafeAreaView style={styles.screen}>
@@ -109,9 +125,7 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
               </Link>
             )}
             {selected.chatRoomId ? (
-              <Link href={{ pathname: '/chat-rooms/[id]', params: { id: selected.chatRoomId, roomType: 'OFFICIAL' } }}>
-                <ThemedText type="link">채팅방 열기</ThemedText>
-              </Link>
+              <Button title="채팅방 열기" disabled={busy} onPress={() => openChatRoom(selected.chatRoomId!)} />
             ) : (selected.type === 'CHAT_ROOM_CLOSED' || selected.type === 'CHAT_REINVITED' || selected.type === 'MATCH_SUCCEEDED') && (
               <>
                 <ThemedText>이 알림에 연결된 채팅방에 들어갈 수 없어요.</ThemedText>
