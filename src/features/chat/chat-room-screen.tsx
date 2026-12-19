@@ -19,6 +19,7 @@ import { ChatReportPanel } from './chat-report-panel';
 import { ChatSearchPanel } from './chat-search-panel';
 import { OfficialChatActions } from './official-chat-actions';
 import { useChatViewPresence } from './use-chat-view-presence';
+import { PushPreferenceAction } from '@/features/notifications/push-preference-action';
 
 type Props = { roomId: number; title?: string; token: string; official: boolean; onExpired: () => void };
 
@@ -373,6 +374,7 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
           <ThemedView style={styles.header}>
             <Link href="/chat" dismissTo><ThemedText type="link">채팅 목록</ThemedText></Link>
             <ThemedText type="subtitle" numberOfLines={1}>{title || '채팅방'}</ThemedText>
+            {loaded && !closed && <PushPreferenceAction token={token} roomId={roomId} onExpired={onExpired} />}
             {loaded && !closed && (
               <View style={styles.composerActions}>
                 <Button title={hasMoreNew ? '새 메시지 더 보기' : '새 메시지 확인'}

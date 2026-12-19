@@ -33,7 +33,7 @@ export class NotificationRequestError extends Error {
   }
 }
 
-async function request(token: string, path: string, method: 'GET' | 'PUT', signal?: AbortSignal) {
+async function request(token: string, path: string, method: 'GET' | 'PUT', signal?: AbortSignal, body?: string) {
   const url = getApiEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, path);
   if (!url) throw new Error('Missing notification endpoint');
   const controller = new AbortController();
@@ -44,7 +44,9 @@ async function request(token: string, path: string, method: 'GET' | 'PUT', signa
   try {
     const response = await fetch(url, {
       method,
-      headers: { Authorization: `Bearer ${token}` },
+      headers: body === undefined ? { Authorization: `Bearer ${token}` }
+        : { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body,
       credentials: 'omit',
       redirect: 'error',
       signal: controller.signal,
@@ -54,6 +56,23 @@ async function request(token: string, path: string, method: 'GET' | 'PUT', signa
   } finally {
     clearTimeout(timeout);
     signal?.removeEventListener('abort', cancel);
+  }
+}
+
+export async function getPushPreference(token: string, roomId: number | undefined, signal: AbortSignal): Promise<boolean> {
+  if (roomId === undefined) {
+    const result: { pushEnabled: boolean } = await request(token, 'notifications/push-settings', 'GET', signal);
+    return result.pushEnabled;
+  }
+  const result: { pushMuted: boolean } = await request(token, `chat-rooms/${roomId}/push-settings`, 'GET', signal);
+  return result.pushMuted;
+}
+
+export async function setPushPreference(token: string, roomId: number | undefined, value: boolean, signal: AbortSignal) {
+  if (roomId === undefined) {
+    await request(token, 'notifications/push-settings', 'PUT', signal, JSON.stringify({ pushEnabled: value }));
+  } else {
+    await request(token, `chat-rooms/${roomId}/push-settings`, 'PUT', signal, JSON.stringify({ pushMuted: value }));
   }
 }
 

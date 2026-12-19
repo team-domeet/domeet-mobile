@@ -11,6 +11,7 @@ import { ChatRequestError, listChatRooms } from '@/features/chat/chat-api';
 import { listNotifications, markNotificationRead, NotificationRequestError, type InboxNotification } from './notification-api';
 import { NotificationVoteSummary } from './notification-vote-summary';
 import { PushPermissionAction } from './push-permission-action';
+import { PushPreferenceAction } from './push-preference-action';
 
 type Props = { token: string; onExpired: () => void };
 
@@ -110,7 +111,10 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
         <ThemedView style={styles.section}>
           <Link href="/home" dismissTo><ThemedText type="link">홈</ThemedText></Link>
           <ThemedText type="subtitle">알림함</ThemedText>
-          {!selected && <PushPermissionAction />}
+          {!selected && <>
+            <PushPreferenceAction token={token} onExpired={onExpired} />
+            <PushPermissionAction />
+          </>}
           {!!error && <ThemedText accessibilityRole="alert">{error}</ThemedText>}
           {!!error && !selected && <Button title="목록 다시 불러오기" onPress={() => void load()} />}
         </ThemedView>
