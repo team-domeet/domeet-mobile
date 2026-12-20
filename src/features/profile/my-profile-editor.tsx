@@ -6,7 +6,7 @@ import { ActivityIndicator, Button, Image, Pressable, ScrollView, StyleSheet, Te
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
-import { signupInterests, signupRegions } from '@/features/auth/signup-options';
+import { useProfileOptions } from '@/features/auth/signup-options';
 import { useTheme } from '@/hooks/use-theme';
 
 import { getMyProfileEdit, updateMyProfile, uploadMyProfilePhoto, type MyProfile, type MyProfileEdit } from './my-profile-api';
@@ -58,6 +58,9 @@ export function MyProfileEditor(props: Props) {
 
 function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & { initial: MyProfileEdit }) {
   const { profile } = initial;
+  const { options, loading: loadingOptions, retry: retryOptions } = useProfileOptions(true);
+  const regions = options?.regions ?? [];
+  const activeInterests = options?.interests ?? [];
   const [nickname, setNickname] = useState(profile.nickname);
   const [gender, setGender] = useState(initial.gender);
   const [bio, setBio] = useState(profile.bio ?? '');
@@ -81,11 +84,14 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
   });
   useEffect(() => () => request.current?.abort(), []);
 
-  const selectedRegion = signupRegions.find(({ value }) => value === regionCode)?.label ?? profile.region.name;
+  const selectedRegion = regions.find(({ value }) => value === regionCode)?.label ?? profile.region.name;
   const query = regionQuery.trim();
-  const regionMatches = query ? signupRegions.filter(({ label }) => label.includes(query)).slice(0, 12) : [];
+  const regionMatches = query ? regions.filter(({ label }) => label.includes(query)).slice(0, 12) : [];
   const interests = new Map(profile.interests.map(({ id, name }) => [id, name]));
-  for (const { value, label } of signupInterests) interests.set(value, label);
+  for (const { value, label } of activeInterests) interests.set(value, label);
+
+  const validOptions = regions.some(({ value }) => value === regionCode)
+    && interestIds.every((id) => activeInterests.some(({ value }) => value === id));
 
   async function pickPhoto() {
     setBusy(true);
@@ -113,7 +119,7 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
   }
 
   async function save() {
-    if (request.current || busy) return;
+    if (request.current || busy || !validOptions) return;
     const name = nickname.trim();
     if (name.length < 2 || name.length > 12 || bio.length > 150 || !interestIds.length || interestIds.length > 5) {
       setMessage('닉네임 2~12자, 소개 150자 이내, 관심사 1~5개를 확인해 주세요.');
@@ -181,8 +187,19 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
         <Choice label="남성" selected={gender === 'MALE'} disabled={busy} onPress={() => setGender('MALE')} />
         <Choice label="여성" selected={gender === 'FEMALE'} disabled={busy} onPress={() => setGender('FEMALE')} />
       </View>
+      {(!regions.length || !activeInterests.length) && (
+        loadingOptions ? <ActivityIndicator accessibilityLabel="지역 및 관심사 불러오는 중" /> : (
+          <>
+            <ThemedText accessibilityRole="alert">지역 또는 관심사 목록을 사용할 수 없어요.</ThemedText>
+            <Button title="목록 다시 시도" onPress={retryOptions} disabled={busy} />
+          </>
+        )
+      )}
+      {regions.length > 0 && activeInterests.length > 0 && !validOptions && (
+        <ThemedText accessibilityRole="alert">현재 사용할 수 있는 동네와 관심사를 다시 선택해 주세요.</ThemedText>
+      )}
       <ThemedText type="smallBold">동네 · {selectedRegion}</ThemedText>
-      {signupRegions.length > 0 && (
+      {regions.length > 0 && (
         <TextInput accessibilityLabel="동네 검색" placeholder="동네 이름 검색" placeholderTextColor={theme.textSecondary}
           value={regionQuery} onChangeText={setRegionQuery} editable={!busy} style={inputStyle} />
       )}
@@ -197,14 +214,14 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
       <View style={styles.choices}>
         {[...interests].map(([id, label]) => (
           <Choice key={id} label={label} selected={interestIds.includes(id)}
-            disabled={busy || (!interestIds.includes(id) && interestIds.length >= 5)}
+            disabled={busy || (!interestIds.includes(id) && (interestIds.length >= 5 || !activeInterests.some(({ value }) => value === id)))}
             onPress={() => setInterestIds((ids) => ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id])} />
         ))}
       </View>
       <ThemedText type="smallBold">소개</ThemedText>
       <TextInput accessibilityLabel="소개" value={bio} onChangeText={setBio} editable={!busy} multiline maxLength={150} style={inputStyle} />
       {message && <ThemedText accessibilityRole="alert">{message}</ThemedText>}
-      <Button title={busy ? '처리 중…' : '저장'} disabled={busy || !dirty} onPress={() => void save()} />
+      <Button title={busy ? '처리 중…' : '저장'} disabled={busy || !dirty || !validOptions} onPress={() => void save()} />
       <Button title="취소" disabled={busy} onPress={() => dirty ? setConfirming(true) : onCancel()} />
     </ScrollView>
   );
