@@ -10,6 +10,7 @@ import { useProfileOptions } from '@/features/auth/signup-options';
 import { useTheme } from '@/hooks/use-theme';
 
 import { getMyProfileEdit, updateMyProfile, uploadMyProfilePhoto, type MyProfile, type MyProfileEdit } from './my-profile-api';
+import { myProfilePhotoEndpoint, ProfilePhoto } from './profile-photo';
 
 type Props = {
   token: string;
@@ -177,7 +178,8 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <ThemedText type="subtitle">프로필 수정</ThemedText>
       <ThemedText>출생 연도 {initial.birthYear ?? '정보 없음'}</ThemedText>
-      {photo && <Image source={{ uri: photo.uri }} accessibilityLabel="선택한 프로필 사진" style={styles.photo} />}
+      {photo ? <Image source={{ uri: photo.uri }} accessibilityLabel="선택한 프로필 사진" style={styles.photo} /> :
+        <ProfilePhoto key={profile.profileImageKey} uri={myProfilePhotoEndpoint()} token={token} label="현재 프로필 사진" size={88} />}
       <Button title="사진 교체" disabled={busy} onPress={() => void pickPhoto()} />
       <ThemedText type="smallBold">닉네임</ThemedText>
       <TextInput accessibilityLabel="닉네임" value={nickname} onChangeText={setNickname} editable={!busy}

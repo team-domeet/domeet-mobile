@@ -2,6 +2,7 @@ import { getApiEndpoint } from '@/features/auth/auth-endpoint';
 
 export type MyProfile = {
   nickname: string;
+  profileImageKey: string;
   bio: string | null;
   region: { code: string; name: string };
   interests: { id: number; name: string }[];
