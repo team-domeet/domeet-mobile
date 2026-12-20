@@ -8,6 +8,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 
 import { listPublicMemberProfiles, PublicProfileRequestError, type PublicMemberProfile } from './public-profile-api';
+import { ProfilePhoto, publicProfilePhotoEndpoint } from './profile-photo';
 
 export function PublicGroupProfiles({ token, groupId, refreshSession }: {
   token: string;
@@ -56,6 +57,8 @@ export function PublicGroupProfiles({ token, groupId, refreshSession }: {
               <Pressable key={index} accessibilityRole="button" accessibilityLabel={`${member.nickname} 프로필 보기`}
                 onPress={() => setSelected(member)}>
                 <ThemedView type="backgroundSelected" style={styles.member}>
+                  <ProfilePhoto key={member.profileImageKey} uri={publicProfilePhotoEndpoint(groupId, member.profileImageKey)}
+                    token={token} label={`${member.nickname} 프로필 사진`} size={48} />
                   <ThemedText type="smallBold">{member.nickname}</ThemedText>
                 </ThemedView>
               </Pressable>
@@ -68,6 +71,8 @@ export function PublicGroupProfiles({ token, groupId, refreshSession }: {
             <SafeAreaView style={styles.screen}>
               <ScrollView contentContainerStyle={styles.detail}>
                 <Button title="닫기" onPress={() => setSelected(null)} />
+                <ProfilePhoto key={selected.profileImageKey} uri={publicProfilePhotoEndpoint(groupId, selected.profileImageKey)}
+                  token={token} label={`${selected.nickname} 프로필 사진`} size={112} />
                 <ThemedText type="subtitle" accessibilityRole="header">{selected.nickname}</ThemedText>
                 {selected.bio ? <ThemedText>{selected.bio}</ThemedText> : null}
                 <ThemedText type="smallBold">관심사</ThemedText>

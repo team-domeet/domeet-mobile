@@ -9,6 +9,7 @@ import { Spacing } from '@/constants/theme';
 import { useMemberSession } from '@/features/auth/member-session';
 import { getMyProfile, type MyProfile } from '@/features/profile/my-profile-api';
 import { MyProfileEditor } from '@/features/profile/my-profile-editor';
+import { myProfilePhotoEndpoint, ProfilePhoto } from '@/features/profile/profile-photo';
 
 export default function MyProfileRoute() {
   const { session, refreshSession, refreshStatus } = useMemberSession();
@@ -103,6 +104,7 @@ function ProfileDetails({ token, onExpired }: { token: string; onExpired: () => 
         )}
         {profile && (
           <>
+            <ProfilePhoto key={profile.profileImageKey} uri={myProfilePhotoEndpoint()} token={token} label="내 프로필 사진" />
             <ThemedText type="title">{profile.nickname}</ThemedText>
             <ThemedText type="smallBold">동네</ThemedText>
             <ThemedText>{profile.region.name}</ThemedText>
