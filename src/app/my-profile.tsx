@@ -118,6 +118,7 @@ function ProfileDetails({ token, onExpired }: { token: string; onExpired: () => 
             ) : null}
           </>
         )}
+        <Link href="/social-accounts"><ThemedText type="link">소셜 계정 연결</ThemedText></Link>
         <Link href="/account-withdrawal"><ThemedText type="link">회원 탈퇴</ThemedText></Link>
       </ScrollView>
     </>
