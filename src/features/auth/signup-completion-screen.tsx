@@ -11,7 +11,7 @@ import { SignupColors } from '@/constants/theme';
 import { LoginDestinationScreen } from './login-destination-screen';
 import { signupRoutes } from './login-preview';
 import { completeSignup, saveSignupProfile, SignupRequestError, uploadSignupPhoto, type ProfileDraft } from './signup-completion-api';
-import { signupInterests, signupRegions } from './signup-options';
+import { signupInterests, signupRegions, useProfileOptions } from './signup-options';
 import { SignupPrimaryButton } from './signup-primary-button';
 import { useSignupSession } from './signup-session';
 
@@ -37,6 +37,9 @@ function errorMessage(error: unknown) {
 
 export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests' }) {
   const { session, setSession } = useSignupSession();
+  const { options, loading: loadingOptions, retry: retryOptions } = useProfileOptions(Boolean(session && session.type !== 'preview'));
+  const regions = session?.type === 'preview' ? signupRegions : options?.regions ?? [];
+  const interests = session?.type === 'preview' ? (signupInterests.length ? signupInterests : previewInterests) : options?.interests ?? [];
   const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset>();
   const [photoId, setPhotoId] = useState<string>();
   const [nickname, setNickname] = useState('');
@@ -93,13 +96,13 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
       if (!name) validationMessages.push('닉네임을 입력해 주세요.');
       else if (nameLength < 2 || nameLength > 12) validationMessages.push('닉네임은 2~12자로 입력해 주세요.');
       if (!gender) validationMessages.push('성별을 선택해 주세요.');
-      if (!regionCode) validationMessages.push('거주 지역을 선택해 주세요.');
+      if (!regions.some(({ value }) => value === regionCode)) validationMessages.push('거주 지역을 선택해 주세요.');
       if (validationMessages.length) {
         setMessage(validationMessages.join('\n'));
         return;
       }
     }
-    if (step === 'interests' && !interestIds.length) {
+    if (step === 'interests' && (!interestIds.length || interestIds.some((id) => !interests.some(({ value }) => value === id)))) {
       setMessage(`관심사를 1~${maxInterests}개 선택해 주세요.`);
       return;
     }
@@ -155,13 +158,12 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
     }
   }
 
-  const interests = session.type === 'preview' && !signupInterests.length ? previewInterests : signupInterests;
-  const hasOptions = step === 'profile' ? signupRegions.length > 0 : interests.length > 0;
+  const hasOptions = step === 'profile' ? regions.length > 0 : interests.length > 0;
   const submitDisabled = busy || (!hasOptions && session.type !== 'preview');
   const stepNumber = step === 'profile' ? 3 : 4;
   const query = regionQuery.trim();
-  const matchingRegions = query ? signupRegions.filter(({ label }) => label.includes(query)) : [];
-  const selectedRegion = signupRegions.find(({ value }) => value === regionCode)?.label;
+  const matchingRegions = query ? regions.filter(({ label }) => label.includes(query)) : [];
+  const selectedRegion = regions.find(({ value }) => value === regionCode)?.label;
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -284,7 +286,11 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
             </View>
           </>
         )}
-        {!hasOptions && <Text accessibilityRole="alert">{step === 'profile' ? '지역' : '관심사'} 목록을 사용할 수 없어요.</Text>}
+        {!hasOptions && (loadingOptions ? <Text>선택 목록을 불러오는 중이에요.</Text> : (
+          <Pressable accessibilityRole="button" onPress={retryOptions} disabled={session.type === 'preview'}>
+            <Text accessibilityRole="alert">{step === 'profile' ? '지역' : '관심사'} 목록을 사용할 수 없어요. 다시 시도</Text>
+          </Pressable>
+        ))}
         {!!message && <Text accessibilityRole="alert">{message}</Text>}
         <SignupPrimaryButton
           label={busy ? '처리 중…' : step === 'profile' ? '다음' : '완료하고 계속하기'}
