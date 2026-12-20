@@ -8,6 +8,8 @@ export type MyProfile = {
   interests: { id: number; name: string }[];
 };
 
+export class ProfileNicknameError extends Error {}
+
 export type ProfileGender = 'MALE' | 'FEMALE';
 export type MyProfileEdit = { profile: MyProfile; gender: ProfileGender; birthYear: number | null };
 export type ProfileChanges = {
@@ -35,7 +37,13 @@ async function request<T>(token: string, signal: AbortSignal, path = '', method 
   });
   if (response.status === 401) return 'expired';
   if (response.status === 403 || response.status === 404) return 'unavailable';
-  if (response.status === 400 && method !== 'GET') return 'invalid';
+  if (response.status === 400 && method !== 'GET') {
+    const body: unknown = await response.json().catch(() => null);
+    if (body && typeof body === 'object' && 'code' in body && body.code === 'NICKNAME_NOT_ALLOWED') {
+      throw new ProfileNicknameError();
+    }
+    return 'invalid';
+  }
   if (!response.ok) throw new Error('Profile request failed');
   return response.json();
 }

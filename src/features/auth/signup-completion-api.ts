@@ -9,7 +9,7 @@ export type ProfileDraft = {
 };
 
 export class SignupRequestError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly code?: string) {
     super('Signup request failed');
   }
 }
@@ -31,7 +31,8 @@ async function request(token: string, path: string, method: 'PUT' | 'POST',
   });
   const body: unknown = await response.json().catch(() => null);
   if (response.status !== expectedStatus || !body || typeof body !== 'object') {
-    throw new SignupRequestError(response.status);
+    const code = body && typeof body === 'object' && 'code' in body && typeof body.code === 'string' ? body.code : undefined;
+    throw new SignupRequestError(response.status, code);
   }
   return body;
 }

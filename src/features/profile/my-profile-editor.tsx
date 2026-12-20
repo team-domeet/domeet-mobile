@@ -1,4 +1,3 @@
-import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { usePreventRemove } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -9,8 +8,9 @@ import { Spacing } from '@/constants/theme';
 import { useProfileOptions } from '@/features/auth/signup-options';
 import { useTheme } from '@/hooks/use-theme';
 
-import { getMyProfileEdit, updateMyProfile, uploadMyProfilePhoto, type MyProfile, type MyProfileEdit } from './my-profile-api';
+import { getMyProfileEdit, ProfileNicknameError, updateMyProfile, uploadMyProfilePhoto, type MyProfile, type MyProfileEdit } from './my-profile-api';
 import { myProfilePhotoEndpoint, ProfilePhoto } from './profile-photo';
+import { prepareProfilePhoto } from './profile-photo-selection';
 
 type Props = {
   token: string;
@@ -18,8 +18,6 @@ type Props = {
   onCancel: () => void;
   onSaved: (profile: MyProfile) => void;
 };
-
-const maxPhotoBytes = 10 * 1024 * 1024;
 
 export function MyProfileEditor(props: Props) {
   const { token, onExpired, onCancel } = props;
@@ -68,7 +66,7 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
   const [regionCode, setRegionCode] = useState(profile.region.code);
   const [regionQuery, setRegionQuery] = useState('');
   const [interestIds, setInterestIds] = useState(() => profile.interests.map(({ id }) => id));
-  const [photo, setPhoto] = useState<{ uri: string; file: File | NonNullable<ImagePicker.ImagePickerAsset['file']> }>();
+  const [photo, setPhoto] = useState<Awaited<ReturnType<typeof prepareProfilePhoto>>>();
   const uploadedPhotoId = useRef<string | undefined>(undefined);
   const request = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
@@ -100,20 +98,11 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'] });
       if (result.canceled) return;
-      const asset = result.assets[0];
-      const file = asset.file ?? new File(asset.uri);
-      if (Math.max(file.size, asset.fileSize ?? 0) > maxPhotoBytes) {
-        setMessage('사진은 10MB 이하로 선택해 주세요.');
-        return;
-      }
-      if (!file.size || !['image/jpeg', 'image/png'].includes(file.type || asset.mimeType || '')) {
-        setMessage('열 수 있는 JPEG 또는 PNG 사진을 선택해 주세요.');
-        return;
-      }
+      const selected = await prepareProfilePhoto(result.assets[0]);
       uploadedPhotoId.current = undefined;
-      setPhoto({ uri: asset.uri, file });
-    } catch {
-      setMessage('사진을 열 수 없어요.');
+      setPhoto(selected);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '사진을 읽을 수 없어요.');
     } finally {
       setBusy(false);
     }
@@ -122,7 +111,7 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
   async function save() {
     if (request.current || busy || !validOptions) return;
     const name = nickname.trim();
-    if (name.length < 2 || name.length > 12 || bio.length > 150 || !interestIds.length || interestIds.length > 5) {
+    if ([...name].length < 2 || [...name].length > 12 || bio.length > 150 || !interestIds.length || interestIds.length > 5) {
       setMessage('닉네임 2~12자, 소개 150자 이내, 관심사 1~5개를 확인해 주세요.');
       return;
     }
@@ -155,8 +144,8 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
       } else {
         onSaved(saved.profile);
       }
-    } catch {
-      setMessage('프로필을 저장하지 못했어요. 다시 시도해 주세요.');
+    } catch (error) {
+      setMessage(error instanceof ProfileNicknameError ? '사용할 수 없는 닉네임이에요. 다른 닉네임을 입력해 주세요.' : '프로필을 저장하지 못했어요. 다시 시도해 주세요.');
     } finally {
       request.current = null;
       clearTimeout(timer);
@@ -183,7 +172,7 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
       <Button title="사진 교체" disabled={busy} onPress={() => void pickPhoto()} />
       <ThemedText type="smallBold">닉네임</ThemedText>
       <TextInput accessibilityLabel="닉네임" value={nickname} onChangeText={setNickname} editable={!busy}
-        maxLength={12} style={inputStyle} />
+        style={inputStyle} />
       <ThemedText type="smallBold">성별</ThemedText>
       <View style={styles.choices}>
         <Choice label="남성" selected={gender === 'MALE'} disabled={busy} onPress={() => setGender('MALE')} />

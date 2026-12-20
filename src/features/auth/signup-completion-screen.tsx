@@ -1,4 +1,3 @@
-import { File } from 'expo-file-system';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
@@ -7,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SignupColors } from '@/constants/theme';
+import { prepareProfilePhoto } from '@/features/profile/profile-photo-selection';
 
 import { LoginDestinationScreen } from './login-destination-screen';
 import { signupRoutes } from './login-preview';
@@ -15,7 +15,6 @@ import { signupInterests, signupRegions, useProfileOptions } from './signup-opti
 import { SignupPrimaryButton } from './signup-primary-button';
 import { useSignupSession } from './signup-session';
 
-const maxPhotoBytes = 10 * 1024 * 1024;
 const maxInterests = 5;
 const interestIcons = new Map([
   ['맛집', '🍔'], ['카페', '☕'], ['영화', '🎬'], ['여행', '✈️'],
@@ -27,6 +26,7 @@ const previewInterests = [...interestIcons.keys()].map((label, index) => ({ labe
 
 function errorMessage(error: unknown) {
   if (error instanceof SignupRequestError) {
+    if (error.code === 'NICKNAME_NOT_ALLOWED') return '사용할 수 없는 닉네임이에요. 다른 닉네임을 입력해 주세요.';
     if (error.status === 413) return '사진은 10MB 이하로 선택해 주세요.';
     if (error.status === 400) return '선택한 사진과 입력 항목을 확인해 주세요.';
     if (error.status === 409) return '가입 단계가 변경됐어요. 같은 Google 계정으로 다시 로그인해 주세요.';
@@ -40,7 +40,7 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
   const { options, loading: loadingOptions, retry: retryOptions } = useProfileOptions(Boolean(session && session.type !== 'preview'));
   const regions = session?.type === 'preview' ? signupRegions : options?.regions ?? [];
   const interests = session?.type === 'preview' ? (signupInterests.length ? signupInterests : previewInterests) : options?.interests ?? [];
-  const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset>();
+  const [photo, setPhoto] = useState<Awaited<ReturnType<typeof prepareProfilePhoto>>>();
   const [photoId, setPhotoId] = useState<string>();
   const [nickname, setNickname] = useState('');
   const [gender, setGender] = useState<ProfileDraft['gender']>();
@@ -71,15 +71,10 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
     try {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'] });
       if (result.canceled) return;
-      const asset = result.assets[0];
-      if ((asset.fileSize ?? asset.file?.size ?? 0) > maxPhotoBytes) {
-        setMessage('사진은 10MB 이하로 선택해 주세요.');
-        return;
-      }
-      setPhoto(asset);
+      setPhoto(await prepareProfilePhoto(result.assets[0]));
       setPhotoId(undefined);
-    } catch {
-      setMessage('사진을 열 수 없어요. 다시 선택해 주세요.');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '사진을 읽을 수 없어요.');
     } finally {
       picking.current = false;
       setBusy(false);
@@ -127,7 +122,7 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
         let uploadedId = photoId;
         if (!uploadedId) {
           const form = new FormData();
-          form.append('photo', photo.file ?? new File(photo.uri));
+          form.append('photo', photo.file);
           uploadedId = await uploadSignupPhoto(token, form, controller.signal);
           if (request.current !== controller) return;
           setPhotoId(uploadedId);
