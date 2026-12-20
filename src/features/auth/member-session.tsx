@@ -2,7 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import { logoutMember, LogoutRequestError, refreshMemberTokens, withdrawMember, type LogoutScope, type MemberTokens } from './member-token-api';
+import { logoutMember, LogoutRequestError, refreshMemberTokens, withdrawMember, WithdrawalRequestError, type LogoutScope, type MemberTokens } from './member-token-api';
 
 type MemberSession =
   | { type: 'authenticated'; accessToken: string; expiresAt: number }
@@ -166,7 +166,20 @@ export function MemberSessionProvider({ children }: PropsWithChildren) {
     const request = Promise.resolve().then(async () => {
       setWithdrawing(true);
       try {
-        await withdrawMember(session.accessToken);
+        try {
+          await withdrawMember(session.accessToken);
+        } catch (error) {
+          if (!(error instanceof WithdrawalRequestError) || error.status !== 401) throw error;
+          const pending = rotatedTokens.current;
+          const storedToken = pending?.refreshToken ?? await SecureStore.getItemAsync(refreshTokenKey, storageOptions);
+          const refreshed = pending && pending.expiresAt > Date.now() ? pending
+            : storedToken ? await refreshMemberTokens(storedToken) : 'rejected';
+          if (refreshed === 'rejected') throw error;
+          rotatedTokens.current = refreshed;
+          await startSession(refreshed);
+          rotatedTokens.current = null;
+          await withdrawMember(refreshed.accessToken);
+        }
         await finishSessionCleanup();
       } finally {
         withdrawalRequest.current = null;

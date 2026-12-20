@@ -39,6 +39,7 @@ export default function AccountWithdrawalRoute() {
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         <ScrollView contentContainerStyle={styles.content}>
           <ThemedText>탈퇴하면 계정과 프로필을 복구할 수 없어요.</ThemedText>
+          <ThemedText>즉시 다시 가입할 수 있지만 기존 그룹과 활동은 복구되지 않아요.</ThemedText>
           <ThemedText>모든 기기에서 로그아웃되고 소속 그룹과 채팅방에서 나가요.</ThemedText>
           <ThemedText>공동 채팅에 남는 메시지는 ‘탈퇴한 사용자’로 표시돼요. 신고 기록과 증거는 보관 정책에 따라 유지될 수 있어요.</ThemedText>
           {confirming ? (
