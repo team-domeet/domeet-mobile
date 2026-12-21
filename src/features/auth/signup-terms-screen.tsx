@@ -65,8 +65,8 @@ export function SignupTermsScreen() {
   if (!session) {
     return (
       <LoginDestinationScreen
-        title="Google 로그인이 필요해요"
-        description="가입을 시작하거나 계속하려면 Google 계정을 다시 선택해 주세요."
+        title="소셜 로그인이 필요해요"
+        description="가입을 시작하거나 계속하려면 같은 소셜 계정으로 다시 로그인해 주세요."
       />
     );
   }

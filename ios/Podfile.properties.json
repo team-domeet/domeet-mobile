@@ -1,5 +1,6 @@
 {
   "expo.jsEngine": "hermes",
+  "expo.location.motionActivityEnabled": "false",
   "EX_DEV_CLIENT_NETWORK_INSPECTOR": "true",
   "expo.inlineModules.watchedDirectories": "[]",
   "expo.inlineModules.xcodeProjectTargets": "{\"mainTarget\":\"domeetmobile\",\"targets\":[]}"

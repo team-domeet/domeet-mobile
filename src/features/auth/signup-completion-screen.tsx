@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
+import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SignupColors } from '@/constants/theme';
@@ -12,6 +13,7 @@ import { LoginDestinationScreen } from './login-destination-screen';
 import { signupRoutes } from './login-preview';
 import { completeSignup, saveSignupProfile, SignupRequestError, uploadSignupPhoto, type ProfileDraft } from './signup-completion-api';
 import { signupInterests, signupRegions, useProfileOptions } from './signup-options';
+import { matchSignupRegion } from './signup-region-match';
 import { SignupPrimaryButton } from './signup-primary-button';
 import { useSignupSession } from './signup-session';
 
@@ -29,7 +31,7 @@ function errorMessage(error: unknown) {
     if (error.code === 'NICKNAME_NOT_ALLOWED') return '사용할 수 없는 닉네임이에요. 다른 닉네임을 입력해 주세요.';
     if (error.status === 413) return '사진은 10MB 이하로 선택해 주세요.';
     if (error.status === 400) return '선택한 사진과 입력 항목을 확인해 주세요.';
-    if (error.status === 409) return '가입 단계가 변경됐어요. 같은 Google 계정으로 다시 로그인해 주세요.';
+    if (error.status === 409) return '가입 단계가 변경됐어요. 같은 소셜 계정으로 다시 로그인해 주세요.';
     if (error.status === 0) return '가입 서버 주소를 확인해 주세요.';
   }
   return '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
@@ -47,6 +49,8 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
   const [regionCode, setRegionCode] = useState('');
   const [regionQuery, setRegionQuery] = useState('');
   const [choosingRegion, setChoosingRegion] = useState(false);
+  const [suggestedRegion, setSuggestedRegion] = useState<(typeof regions)[number]>();
+  const [regionMessage, setRegionMessage] = useState('');
   const [bio, setBio] = useState('');
   const [interestIds, setInterestIds] = useState<number[]>([]);
   const [message, setMessage] = useState('');
@@ -61,7 +65,7 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
   }, [session, step]);
 
   if (completed) return <LoginDestinationScreen title="가입 완료" description="필수 프로필과 관심사 등록을 완료했어요." />;
-  if (!session) return <LoginDestinationScreen title="Google 로그인이 필요해요" description="가입을 계속하려면 같은 Google 계정으로 다시 로그인해 주세요." />;
+  if (!session) return <LoginDestinationScreen title="소셜 로그인이 필요해요" description="가입을 계속하려면 같은 소셜 계정으로 다시 로그인해 주세요." />;
 
   async function choosePhoto() {
     if (picking.current || request.current) return;
@@ -79,6 +83,40 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
       picking.current = false;
       setBusy(false);
     }
+  }
+
+  async function recommendRegion() {
+    if (picking.current || request.current) return;
+    picking.current = true;
+    setBusy(true);
+    setSuggestedRegion(undefined);
+    setRegionMessage('');
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (!permission.granted) {
+        setRegionMessage('위치 권한이 없어요. 지역을 직접 선택해 주세요.');
+        return;
+      }
+      const location = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const addresses = await Location.reverseGeocodeAsync(location.coords);
+      const suggestion = matchSignupRegion(regions, addresses);
+      setSuggestedRegion(suggestion);
+      if (!suggestion) setRegionMessage('현재 위치에 해당하는 지역을 찾지 못했어요. 직접 선택해 주세요.');
+    } catch {
+      setRegionMessage('현재 위치를 확인할 수 없어요. 지역을 직접 선택해 주세요.');
+    } finally {
+      setChoosingRegion(true);
+      picking.current = false;
+      setBusy(false);
+    }
+  }
+
+  function selectRegion(value: string) {
+    setRegionCode(value);
+    setRegionQuery('');
+    setChoosingRegion(false);
+    setSuggestedRegion(undefined);
+    setRegionMessage('');
   }
 
   async function submit() {
@@ -219,6 +257,20 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
                 <Text style={[styles.regionLabel, !selectedRegion && styles.muted]}>{selectedRegion ?? '동네를 선택해 주세요.'}</Text>
                 <View style={styles.chevron} />
               </Pressable>
+              {Platform.OS !== 'web' && session.type !== 'preview' && (
+                <Pressable accessibilityRole="button" disabled={busy || !hasOptions} style={styles.input}
+                  onPress={() => void recommendRegion()}>
+                  <Text style={styles.accent}>현재 위치로 지역 추천</Text>
+                </Pressable>
+              )}
+              {!!regionMessage && <Text accessibilityRole="alert" style={styles.caption}>{regionMessage}</Text>}
+              {suggestedRegion && (
+                <Pressable accessibilityRole="button" disabled={busy} style={styles.input}
+                  onPress={() => selectRegion(suggestedRegion.value)}>
+                  <Text style={styles.label}>추천 지역: {suggestedRegion.label}</Text>
+                  <Text style={styles.caption}>선택하려면 눌러 주세요.</Text>
+                </Pressable>
+              )}
               {choosingRegion && (
                 <>
                   <TextInput accessibilityLabel="지역 검색" placeholder="동 이름 검색" placeholderTextColor="#687587" style={styles.input}
@@ -226,7 +278,7 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
                   {!!query && !matchingRegions.length && <Text style={styles.caption}>검색 결과가 없어요.</Text>}
                   {matchingRegions.slice(0, 20).map(({ value, label }) => (
                     <Pressable key={value} accessibilityRole="button" disabled={busy} style={styles.input}
-                      onPress={() => { setRegionCode(value); setRegionQuery(''); setChoosingRegion(false); }}>
+                      onPress={() => selectRegion(value)}>
                       <Text style={styles.label}>{label}</Text>
                     </Pressable>
                   ))}
