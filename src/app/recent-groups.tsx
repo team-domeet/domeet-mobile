@@ -8,6 +8,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useMemberSession } from '@/features/auth/member-session';
 import { deleteRecentGroup, listRecentGroups } from '@/features/groups/group-api';
+import { GroupPhoto } from '@/features/groups/group-photo';
 import { useGroupResource } from '@/features/groups/use-group-resource';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -64,6 +65,7 @@ function RecentGroups({ token, refreshSession }: { token: string; refreshSession
           )}
           {visibleGroups.map((group) => (
             <ThemedView key={group.groupId} type="backgroundElement" style={styles.card}>
+              <GroupPhoto groupId={group.groupId} photoKey={group.profileImageKey} name={group.name} token={token} style={styles.photo} />
               <View style={styles.info}>
                 <Link href={{ pathname: '/groups/[id]', params: { id: String(group.groupId) } }}>
                   <ThemedText type="smallBold">{group.name}</ThemedText>
@@ -86,5 +88,6 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, padding: Spacing.four, gap: Spacing.three },
   search: { paddingHorizontal: Spacing.three, minHeight: 44, borderRadius: Spacing.two },
   card: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, padding: Spacing.three, borderRadius: Spacing.three },
+  photo: { width: 56, aspectRatio: 1 },
   info: { flex: 1, gap: Spacing.one },
 });

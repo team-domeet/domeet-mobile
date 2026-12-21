@@ -7,6 +7,7 @@ import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 
 import { GroupRequestError, listGroups, type GroupCard, type DiscoveryFilter } from './group-api';
+import { GroupPhoto } from './group-photo';
 
 type DiscoveryState = {
   groups: GroupCard[];
@@ -118,7 +119,7 @@ export function GroupDiscoveryList({ token, name, filter, onExpired, onChangeFil
         <Link href={{ pathname: '/groups/[id]', params: { id: String(item.id) } }} asChild>
           <Pressable style={styles.column} accessibilityRole="link">
             <ThemedView type="backgroundElement" style={styles.card}>
-              <ThemedView type="backgroundSelected" style={styles.cover}><ThemedText type="subtitle">{item.name.slice(0, 1)}</ThemedText></ThemedView>
+              <GroupPhoto groupId={item.id} photoKey={item.profileImageKey} name={item.name} token={token} />
               <ThemedText type="smallBold" numberOfLines={2}>{item.name}</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">{item.region.name} · {item.memberCount}명</ThemedText>
               {item.interests.length > 0 && (
@@ -146,6 +147,5 @@ const styles = StyleSheet.create({
   row: { gap: Spacing.two },
   column: { flex: 1, maxWidth: '50%' },
   card: { flex: 1, padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.one },
-  cover: { aspectRatio: 1.4, borderRadius: Spacing.two, alignItems: 'center', justifyContent: 'center' },
   skeleton: { height: 110, borderRadius: Spacing.three },
 });

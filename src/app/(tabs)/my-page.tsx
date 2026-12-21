@@ -8,6 +8,7 @@ import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useMemberSession } from '@/features/auth/member-session';
 import { getMyGroups, selectMyGroup } from '@/features/groups/group-api';
+import { GroupPhoto } from '@/features/groups/group-photo';
 import { useGroupResource } from '@/features/groups/use-group-resource';
 import { ActiveMatchVoteCards } from '@/features/matching/active-match-vote-cards';
 import { getMyProfile, type MyProfile } from '@/features/profile/my-profile-api';
@@ -93,7 +94,10 @@ function MyGroups({ token, refreshSession }: { token: string; refreshSession: ()
 
   return (
     <>
-      <ThemedText type="smallBold" accessibilityRole="header">내 그룹</ThemedText>
+      <View style={styles.groupHeader}>
+        <ThemedText type="smallBold" accessibilityRole="header">내 그룹</ThemedText>
+        <Link href="/create-group"><ThemedText type="linkPrimary">그룹 만들기</ThemedText></Link>
+      </View>
       {state.status === 'loading' && <ActivityIndicator accessibilityLabel="내 그룹 불러오는 중" />}
       {(state.status === 'failed' || state.status === 'unavailable') && (
         <>
@@ -107,6 +111,7 @@ function MyGroups({ token, refreshSession }: { token: string; refreshSession: ()
         const selected = state.data.selectedGroupId === group.groupId;
         return (
           <ThemedView key={group.groupId} type={selected ? 'backgroundSelected' : 'backgroundElement'} style={styles.card}>
+            <GroupPhoto groupId={group.groupId} photoKey={group.profileImageKey} name={group.name} token={token} style={styles.groupPhoto} />
             <Link href={{ pathname: '/groups/[id]', params: { id: String(group.groupId) } }}>
               <ThemedText type="linkPrimary">{group.name}</ThemedText>
             </Link>
@@ -129,5 +134,7 @@ const styles = StyleSheet.create({
   profileRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   profileInfo: { flex: 1, gap: Spacing.one },
   menuRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: Spacing.three },
+  groupHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  groupPhoto: { width: 72, aspectRatio: 1 },
   card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.one, alignItems: 'flex-start' },
 });

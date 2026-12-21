@@ -1,8 +1,16 @@
 import { getApiEndpoint } from '@/features/auth/auth-endpoint';
 
+export type GroupDraft = {
+  name: string;
+  description: string | null;
+  profileImageKey: string | null;
+  regionCode: string;
+  interestIds: number[];
+};
+
 export type MyGroups = {
   selectedGroupId: number | null;
-  groups: { groupId: number; name: string; memberCount: number }[];
+  groups: { groupId: number; name: string; memberCount: number; profileImageKey: string | null }[];
 };
 
 export type GroupDetail = {
@@ -36,6 +44,7 @@ export type RecentGroup = {
   name: string;
   region: { code: string; name: string };
   memberCount: number;
+  profileImageKey: string | null;
   viewedAt: string;
 };
 
@@ -55,14 +64,17 @@ export class GroupRequestError extends Error {
 }
 
 async function request(token: string, path: string, signal: AbortSignal,
-  method: 'GET' | 'PUT' | 'DELETE' = 'GET', body?: { groupId: number } | DiscoveryFilter) {
+  method: 'GET' | 'PUT' | 'DELETE' | 'POST' = 'GET', body?: { groupId: number } | DiscoveryFilter | GroupDraft | FormData,
+  requestKey?: string) {
   const url = getApiEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, path);
   if (!url) throw new Error('Missing group endpoint');
 
+  const json = body !== undefined && !(body instanceof FormData);
   const response = await fetch(url, {
     method,
-    headers: { Authorization: `Bearer ${token}`, ...(body && { 'Content-Type': 'application/json' }) },
-    body: body ? JSON.stringify(body) : undefined,
+    headers: { Authorization: `Bearer ${token}`, ...(json && { 'Content-Type': 'application/json' }),
+      ...(requestKey && { 'Idempotency-Key': requestKey }) },
+    body: json ? JSON.stringify(body) : body as FormData | undefined,
     credentials: 'omit',
     redirect: 'error',
     signal,
@@ -73,6 +85,14 @@ async function request(token: string, path: string, signal: AbortSignal,
     throw new GroupRequestError(response.status, code);
   }
   return response;
+}
+
+export async function uploadGroupPhoto(token: string, photo: FormData, signal: AbortSignal): Promise<{ profileImageKey: string }> {
+  return (await request(token, 'groups/photos', signal, 'POST', photo)).json();
+}
+
+export async function createGroup(token: string, requestKey: string, draft: GroupDraft, signal: AbortSignal): Promise<{ id: number; createdAt: string }> {
+  return (await request(token, 'groups', signal, 'POST', draft, requestKey)).json();
 }
 
 export async function getMyGroups(token: string, signal: AbortSignal): Promise<MyGroups> {
