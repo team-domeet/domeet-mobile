@@ -1,13 +1,13 @@
 import { Redirect, Stack, useLocalSearchParams } from 'expo-router';
-import { useCallback } from 'react';
-import { ActivityIndicator, Button, ScrollView, StyleSheet } from 'react-native';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Button, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useMemberSession } from '@/features/auth/member-session';
-import { getGroupDetail, setGroupFavorite } from '@/features/groups/group-api';
+import { getGroupDetail, GroupRequestError, setGroupFavorite } from '@/features/groups/group-api';
 import { useGroupResource } from '@/features/groups/use-group-resource';
 import { MatchRequestAction } from '@/features/matching/match-request-action';
 import { PublicGroupProfiles } from '@/features/profile/public-group-profiles';
@@ -46,6 +46,7 @@ function GroupDetails({ token, groupId, refreshSession }: {
   const load = useCallback((signal: AbortSignal) => getGroupDetail(token, groupId, signal), [groupId, token]);
   const { state, reload, update, saving, actionError } = useGroupResource(load, refreshSession);
 
+  const [favoriteError, setFavoriteError] = useState('');
   if (state.status === 'loading') return <ActivityIndicator accessibilityLabel="그룹 불러오는 중" />;
   if (state.status !== 'ready') {
     return (
@@ -61,19 +62,29 @@ function GroupDetails({ token, groupId, refreshSession }: {
 
   return (
     <>
+      <ThemedView type="backgroundSelected" style={styles.cover}><ThemedText type="subtitle">{group.name.slice(0, 1)}</ThemedText></ThemedView>
       <ThemedText type="subtitle" accessibilityRole="header">{group.name}</ThemedText>
       <ThemedText>{group.region.name} · 멤버 {group.memberCount}명</ThemedText>
       {group.description ? <ThemedText>{group.description}</ThemedText> : null}
       {group.interests.length > 0 && (
         <>
           <ThemedText type="smallBold">관심사</ThemedText>
-          <ThemedText>{group.interests.map(({ name }) => name).join(' · ')}</ThemedText>
+          <View style={styles.tags}>{group.interests.map(({ id, name }) => <ThemedView key={id} type="backgroundElement" style={styles.tag}><ThemedText type="small">{name}</ThemedText></ThemedView>)}</View>
         </>
       )}
       <PublicGroupProfiles token={token} groupId={groupId} refreshSession={refreshSession} />
       <Button title={group.isFavorite ? '관심 해제' : '관심 등록'} disabled={saving}
-        onPress={() => void update((signal) => setGroupFavorite(token, groupId, !group.isFavorite, signal))} />
-      {actionError && <ThemedText accessibilityRole="alert">관심 상태를 변경하지 못했어요.</ThemedText>}
+        onPress={() => {
+          setFavoriteError('');
+          void update(async (signal) => {
+            try { await setGroupFavorite(token, groupId, !group.isFavorite, signal); }
+            catch (cause) {
+              if (cause instanceof GroupRequestError && cause.code === 'FAVORITE_GROUP_LIMIT_EXCEEDED') setFavoriteError('관심 그룹은 최대 100개까지 등록할 수 있어요.');
+              throw cause;
+            }
+          });
+        }} />
+      {actionError && <ThemedText accessibilityRole="alert">{favoriteError || '관심 상태를 변경하지 못했어요.'}</ThemedText>}
       <MatchRequestAction token={token} groupId={groupId} refreshSession={refreshSession} />
       <GroupReportAction token={token} groupId={groupId} refreshSession={refreshSession} />
     </>
@@ -82,5 +93,8 @@ function GroupDetails({ token, groupId, refreshSession }: {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  cover: { aspectRatio: 2, borderRadius: Spacing.three, justifyContent: 'center', alignItems: 'center' },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  tag: { borderRadius: 20, padding: Spacing.two },
   content: { flexGrow: 1, padding: Spacing.four, gap: Spacing.three },
 });
