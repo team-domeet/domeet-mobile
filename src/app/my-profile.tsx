@@ -56,6 +56,7 @@ function ProfileDetails({ token, onExpired }: { token: string; onExpired: () => 
     void getMyProfile(token, controller.signal).then(async (value) => {
       if (!active) return;
       if (value === 'expired') {
+        setResult({ attempt, error: 'unavailable' });
         await onExpired();
         return;
       }
@@ -118,8 +119,7 @@ function ProfileDetails({ token, onExpired }: { token: string; onExpired: () => 
             ) : null}
           </>
         )}
-        <Link href="/social-accounts"><ThemedText type="link">소셜 계정 연결</ThemedText></Link>
-        <Link href="/account-withdrawal"><ThemedText type="link">회원 탈퇴</ThemedText></Link>
+        <Link href="/account-settings"><ThemedText type="link">계정 설정</ThemedText></Link>
       </ScrollView>
     </>
   );
