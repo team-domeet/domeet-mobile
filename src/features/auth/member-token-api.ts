@@ -46,6 +46,7 @@ export async function withdrawMember(accessToken: string) {
       signal: controller.signal,
     });
     if (response.status !== 204) throw new WithdrawalRequestError(response.status);
+    return response.headers.get('X-Domeet-Google-Unlink-Subject');
   } finally {
     clearTimeout(timer);
   }

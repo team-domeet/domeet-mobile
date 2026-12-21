@@ -1,6 +1,8 @@
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
-import { AppState, Platform } from 'react-native';
+import { Alert, AppState, Linking, Platform } from 'react-native';
+
+import { revokeWithdrawnGoogleAccount } from './google-withdrawal';
 
 import { logoutMember, LogoutRequestError, refreshMemberTokens, withdrawMember, WithdrawalRequestError, type LogoutScope, type MemberTokens } from './member-token-api';
 
@@ -165,9 +167,10 @@ export function MemberSessionProvider({ children }: PropsWithChildren) {
 
     const request = Promise.resolve().then(async () => {
       setWithdrawing(true);
+      let googleSubject: string | null;
       try {
         try {
-          await withdrawMember(session.accessToken);
+          googleSubject = await withdrawMember(session.accessToken);
         } catch (error) {
           if (!(error instanceof WithdrawalRequestError) || error.status !== 401) throw error;
           const pending = rotatedTokens.current;
@@ -178,9 +181,16 @@ export function MemberSessionProvider({ children }: PropsWithChildren) {
           rotatedTokens.current = refreshed;
           await startSession(refreshed);
           rotatedTokens.current = null;
-          await withdrawMember(refreshed.accessToken);
+          googleSubject = await withdrawMember(refreshed.accessToken);
         }
+        const revoked = googleSubject === null || await revokeWithdrawnGoogleAccount(googleSubject);
         await finishSessionCleanup();
+        if (!revoked) {
+          Alert.alert('회원 탈퇴 완료', 'Google 계정의 두밋 연결 해제는 Google 계정 관리에서 마무리해 주세요.', [
+            { text: '닫기', style: 'cancel' },
+            { text: 'Google 계정 관리', onPress: () => void Linking.openURL('https://myaccount.google.com/permissions').catch(() => {}) },
+          ]);
+        }
       } finally {
         withdrawalRequest.current = null;
         setWithdrawing(false);
