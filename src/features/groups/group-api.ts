@@ -9,6 +9,7 @@ export type GroupDetail = {
   id: number;
   name: string;
   description: string | null;
+  profileImageKey: string | null;
   region: { name: string };
   interests: { id: number; name: string }[];
   memberCount: number;
@@ -16,8 +17,19 @@ export type GroupDetail = {
   isFavorite: boolean;
 };
 
-export type GroupCard = Pick<GroupDetail, 'id' | 'name' | 'region' | 'interests' | 'memberCount'>;
+export type GroupCard = Pick<GroupDetail, 'id' | 'name' | 'region' | 'interests' | 'memberCount' | 'profileImageKey'>;
 type GroupPage = { groups: GroupCard[]; nextCursor: string | null };
+
+export type DiscoveryFilter = {
+  gender: 'ALL' | 'MALE' | 'FEMALE' | 'MIXED';
+  minAge: number | null;
+  maxAge: number | null;
+  regionCodes: string[];
+  interestIds: number[];
+};
+export type DiscoveryRegion = { code: string; name: string; parentCode: string | null; level: 'SIDO' | 'SIGUNGU' | 'EUPMYEONDONG' };
+export type DiscoveryOptions = { regions: DiscoveryRegion[]; interests: { id: number; name: string }[] };
+export const defaultDiscoveryFilter: DiscoveryFilter = { gender: 'ALL', minAge: null, maxAge: null, regionCodes: [], interestIds: [] };
 
 export type RecentGroup = {
   groupId: number;
@@ -37,13 +49,13 @@ export type FavoriteGroup = {
 };
 
 export class GroupRequestError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly code?: string) {
     super('Group request failed');
   }
 }
 
 async function request(token: string, path: string, signal: AbortSignal,
-  method: 'GET' | 'PUT' | 'DELETE' = 'GET', body?: { groupId: number }) {
+  method: 'GET' | 'PUT' | 'DELETE' = 'GET', body?: { groupId: number } | DiscoveryFilter) {
   const url = getApiEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, path);
   if (!url) throw new Error('Missing group endpoint');
 
@@ -55,7 +67,11 @@ async function request(token: string, path: string, signal: AbortSignal,
     redirect: 'error',
     signal,
   });
-  if (!response.ok) throw new GroupRequestError(response.status);
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null);
+    const code = body && typeof body === 'object' && 'code' in body && typeof body.code === 'string' ? body.code : undefined;
+    throw new GroupRequestError(response.status, code);
+  }
   return response;
 }
 
@@ -71,9 +87,26 @@ export async function getGroupDetail(token: string, groupId: number, signal: Abo
   return (await request(token, `groups/${groupId}`, signal)).json();
 }
 
-export async function listGroups(token: string, name: string, cursor: string | null, signal: AbortSignal): Promise<GroupPage> {
+export async function getDiscoveryFilter(token: string, signal: AbortSignal): Promise<DiscoveryFilter> {
+  return (await request(token, 'users/me/discover-filter', signal)).json();
+}
+export async function getDiscoveryOptions(token: string, signal: AbortSignal): Promise<DiscoveryOptions> {
+  return (await request(token, 'users/me/discover-filter-options', signal)).json();
+}
+export async function saveDiscoveryFilter(token: string, filter: DiscoveryFilter, signal: AbortSignal): Promise<DiscoveryFilter> {
+  return (await request(token, 'users/me/discover-filter', signal, 'PUT', filter)).json();
+}
+
+export async function listGroups(token: string, name: string, filter: DiscoveryFilter, cursor: string | null, signal: AbortSignal): Promise<GroupPage> {
   const query = new URLSearchParams();
   if (name) query.set('name', name);
+  else for (const code of filter.regionCodes) query.append('regionCode', code);
+  if (filter.gender !== 'ALL') query.set('gender', filter.gender);
+  if (filter.minAge !== null && filter.maxAge !== null) {
+    query.set('minAge', String(filter.minAge));
+    query.set('maxAge', String(filter.maxAge));
+  }
+  for (const id of filter.interestIds) query.append('interestId', String(id));
   if (cursor) query.set('cursor', cursor);
   const encoded = query.toString();
   return (await request(token, encoded ? `groups?${encoded}` : 'groups', signal)).json();

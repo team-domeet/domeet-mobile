@@ -6,7 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 
-import { GroupRequestError, listGroups, type GroupCard } from './group-api';
+import { GroupRequestError, listGroups, type GroupCard, type DiscoveryFilter } from './group-api';
 
 type DiscoveryState = {
   groups: GroupCard[];
@@ -16,9 +16,11 @@ type DiscoveryState = {
 
 const initialState: DiscoveryState = { groups: [], cursor: null, phase: 'initial' };
 
-export function GroupDiscoveryList({ token, name, onExpired }: {
+export function GroupDiscoveryList({ token, name, filter, onExpired, onChangeFilter }: {
   token: string;
   name: string;
+  filter: DiscoveryFilter;
+  onChangeFilter: () => void;
   onExpired: () => Promise<void>;
 }) {
   const [state, setState] = useState<DiscoveryState>(initialState);
@@ -36,7 +38,7 @@ export function GroupDiscoveryList({ token, name, onExpired }: {
       const timeout = setTimeout(() => controller.abort(), 12_000);
       setState((previous) => cursor ? { ...previous, phase: 'loading-more' } : initialState);
 
-      void listGroups(token, name, cursor, controller.signal).then(({ groups, nextCursor }) => {
+      void listGroups(token, name, filter, cursor, controller.signal).then(({ groups, nextCursor }) => {
         if (!active) return;
         const next = nextCursor && nextCursor !== cursor ? nextCursor : null;
         nextPage = next;
@@ -73,7 +75,7 @@ export function GroupDiscoveryList({ token, name, onExpired }: {
       load.current = null;
       request?.abort();
     };
-  }, [name, onExpired, token]));
+  }, [name, filter, onExpired, token]));
 
   return (
     <FlatList
@@ -89,13 +91,17 @@ export function GroupDiscoveryList({ token, name, onExpired }: {
       ListEmptyComponent={
         state.phase === 'initial' ? <GroupCardSkeleton /> :
           state.phase === 'ready' ? (
-            <ThemedText>조건에 맞는 그룹이 없어요. 다른 그룹명으로 검색해 보세요.</ThemedText>
+            <>
+              <ThemedText>조건에 맞는 그룹이 없어요.</ThemedText>
+              <Button title="필터 변경" onPress={onChangeFilter} />
+            </>
           ) : (
             <>
               <ThemedText accessibilityRole="alert">
-                {state.phase === 'unavailable' ? '지금은 그룹 탐색을 이용할 수 없어요.' : '그룹 목록을 불러오지 못했어요.'}
+                {state.phase === 'unavailable' ? '지역 또는 그룹 이용 상태를 확인할 수 없어요.' : '그룹 목록을 불러오지 못했어요.'}
               </ThemedText>
               <Button title="다시 시도" onPress={() => load.current?.(null)} />
+              <Button title="필터 변경" onPress={onChangeFilter} />
             </>
           )
       }
@@ -112,6 +118,7 @@ export function GroupDiscoveryList({ token, name, onExpired }: {
         <Link href={{ pathname: '/groups/[id]', params: { id: String(item.id) } }} asChild>
           <Pressable style={styles.column} accessibilityRole="link">
             <ThemedView type="backgroundElement" style={styles.card}>
+              <ThemedView type="backgroundSelected" style={styles.cover}><ThemedText type="subtitle">{item.name.slice(0, 1)}</ThemedText></ThemedView>
               <ThemedText type="smallBold" numberOfLines={2}>{item.name}</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">{item.region.name} · {item.memberCount}명</ThemedText>
               {item.interests.length > 0 && (
@@ -139,5 +146,6 @@ const styles = StyleSheet.create({
   row: { gap: Spacing.two },
   column: { flex: 1, maxWidth: '50%' },
   card: { flex: 1, padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.one },
+  cover: { aspectRatio: 1.4, borderRadius: Spacing.two, alignItems: 'center', justifyContent: 'center' },
   skeleton: { height: 110, borderRadius: Spacing.three },
 });
