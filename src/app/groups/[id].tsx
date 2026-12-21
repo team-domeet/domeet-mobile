@@ -8,6 +8,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useMemberSession } from '@/features/auth/member-session';
 import { getGroupDetail, GroupRequestError, setGroupFavorite } from '@/features/groups/group-api';
+import { GroupPhoto } from '@/features/groups/group-photo';
 import { useGroupResource } from '@/features/groups/use-group-resource';
 import { MatchRequestAction } from '@/features/matching/match-request-action';
 import { PublicGroupProfiles } from '@/features/profile/public-group-profiles';
@@ -62,7 +63,7 @@ function GroupDetails({ token, groupId, refreshSession }: {
 
   return (
     <>
-      <ThemedView type="backgroundSelected" style={styles.cover}><ThemedText type="subtitle">{group.name.slice(0, 1)}</ThemedText></ThemedView>
+      <GroupPhoto groupId={group.id} photoKey={group.profileImageKey} name={group.name} token={token} style={styles.cover} />
       <ThemedText type="subtitle" accessibilityRole="header">{group.name}</ThemedText>
       <ThemedText>{group.region.name} · 멤버 {group.memberCount}명</ThemedText>
       {group.description ? <ThemedText>{group.description}</ThemedText> : null}
@@ -93,7 +94,7 @@ function GroupDetails({ token, groupId, refreshSession }: {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  cover: { aspectRatio: 2, borderRadius: Spacing.three, justifyContent: 'center', alignItems: 'center' },
+  cover: { aspectRatio: 2, borderRadius: Spacing.three },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   tag: { borderRadius: 20, padding: Spacing.two },
   content: { flexGrow: 1, padding: Spacing.four, gap: Spacing.three },

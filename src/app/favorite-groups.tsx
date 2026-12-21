@@ -8,6 +8,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useMemberSession } from '@/features/auth/member-session';
 import { GroupRequestError, listFavoriteGroups, setGroupFavorite, type FavoriteGroup } from '@/features/groups/group-api';
+import { GroupPhoto } from '@/features/groups/group-photo';
 
 export default function FavoriteGroupsRoute() {
   const { session, refreshSession, refreshStatus } = useMemberSession();
@@ -117,6 +118,7 @@ function FavoriteGroups({ token, refreshSession }: { token: string; refreshSessi
           onPress={() => actions.current?.load(page.cursor)} /> : undefined}
       renderItem={({ item }) => (
         <ThemedView type="backgroundElement" style={styles.card}>
+          <GroupPhoto groupId={item.groupId} photoKey={item.profileImageKey} name={item.name} token={token} style={styles.photo} />
           <Link href={{ pathname: '/groups/[id]', params: { id: String(item.groupId) } }} asChild>
             <Pressable style={styles.info} accessibilityRole="link">
               <ThemedText type="smallBold">{item.name}</ThemedText>
@@ -135,5 +137,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { flexGrow: 1, padding: Spacing.four, gap: Spacing.three },
   card: { flexDirection: 'row', alignItems: 'center', padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.two },
+  photo: { width: 56, aspectRatio: 1 },
   info: { flex: 1, gap: Spacing.one },
 });
