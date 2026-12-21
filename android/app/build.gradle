@@ -30,6 +30,73 @@ if (!(releaseVersionCode ==~ /[1-9][0-9]*/) || new BigInteger(releaseVersionCode
     throw new GradleException('DOMEET_ANDROID_VERSION_CODE must be from 1 to 2100000000.')
 }
 def releaseVersionName = System.getenv('DOMEET_ANDROID_VERSION_NAME')?.trim() ?: '1.0.0'
+def verifyProductionRelease = {
+    def missing = []
+    def httpsUrl = { String name, boolean allowQueryFragment ->
+        try {
+            def uri = new URI(System.getenv(name)?.trim() ?: '')
+            if (uri.scheme != 'https' || !uri.host || uri.userInfo != null || (!allowQueryFragment && (uri.query != null || uri.fragment != null))) {
+                missing.add(name + ' must be an HTTPS URL without credentials' + (allowQueryFragment ? '.' : ', query or fragment.'))
+            }
+        } catch (URISyntaxException ignored) {
+            missing.add(name + ' must be a valid HTTPS URL.')
+        }
+    }
+    httpsUrl('EXPO_PUBLIC_API_BASE_URL', false)
+    httpsUrl('EXPO_PUBLIC_DOMEET_SUPPORT_URL', true)
+    if (!(System.getenv('EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID')?.trim() ==~ /[A-Za-z0-9_-]+\.apps\.googleusercontent\.com/)) {
+        missing.add('EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID must be a Google web OAuth client ID.')
+    }
+    if (!kakaoNativeAppKey || kakaoNativeAppKey == '00000000000000000000000000000000') {
+        missing.add('EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY must be configured.')
+    }
+    if (System.getenv('EXPO_PUBLIC_ANDROID_PUSH_ENABLED') != 'true') {
+        missing.add('EXPO_PUBLIC_ANDROID_PUSH_ENABLED must be true.')
+    }
+    def firebaseConfig = file('google-services.json')
+    if (!firebaseConfig.isFile()) {
+        missing.add('android/app/google-services.json is required.')
+    } else {
+        try {
+            def firebase = new groovy.json.JsonSlurper().parse(firebaseConfig)
+            def hasPackage = firebase.client?.any { it.client_info?.android_client_info?.package_name == 'com.teamdomeet.domeet' }
+            if (!firebase.project_info?.project_id || !hasPackage) {
+                missing.add('google-services.json must include the Firebase project and com.teamdomeet.domeet client.')
+            }
+        } catch (Exception ignored) {
+            missing.add('google-services.json could not be parsed.')
+        }
+    }
+    if (!hasReleaseSigning) {
+        missing.add('All four DOMEET_ANDROID_UPLOAD_* signing settings are required.')
+    }
+    if (!System.getenv('DOMEET_ANDROID_VERSION_CODE')?.trim() || !System.getenv('DOMEET_ANDROID_VERSION_NAME')?.trim()) {
+        missing.add('DOMEET_ANDROID_VERSION_CODE and DOMEET_ANDROID_VERSION_NAME must be set.')
+    }
+    if (rootProject.ext.targetSdkVersion.toString().toInteger() < 36) {
+        missing.add('Android target SDK must be at least 36 for Google Play submission.')
+    }
+    def architectures = (findProperty('reactNativeArchitectures') ?: '').toString().split(',').collect { it.trim() }
+    if (!architectures.contains('arm64-v8a') || (architectures.contains('x86') && !architectures.contains('x86_64'))) {
+        missing.add('Production bundle must contain arm64-v8a and the 64-bit equivalent of any x86 architecture.')
+    }
+    if (!missing.isEmpty()) {
+        throw new GradleException('Android production configuration incomplete:\n - ' + missing.join('\n - '))
+    }
+    logger.lifecycle('Android production configuration verified.')
+}
+
+tasks.register('verifyProductionRelease') {
+    group = 'verification'
+    description = 'Checks Android production configuration before creating a release bundle.'
+    doLast {
+        verifyProductionRelease()
+    }
+}
+
+if ((findProperty('domeetProductionRelease') ?: false).toString().toBoolean()) {
+    verifyProductionRelease()
+}
 
 /**
  * This is the configuration block to customize your React Native Android app.
