@@ -11,7 +11,7 @@ type IdentityConfirmation = { nextStep: 'PROFILE' };
 type IdentityError =
   | 'configuration' | 'invalidToken' | 'expired' | 'incomplete' | 'conflict' | 'unavailable' | 'network'
   | 'birthDateInvalid' | 'ageNotEligible' | 'ciMissing' | 'duplicateIdentity';
-type IdentityResult<T> = { ok: true; data: T } | { ok: false; error: IdentityError };
+type IdentityResult<T> = { ok: true; data: T } | { ok: false; error: IdentityError; message?: string };
 
 function parseAttempt(body: unknown): IdentityAttempt | null {
   if (!body || typeof body !== 'object') return null;
@@ -65,7 +65,11 @@ async function requestIdentity<T>(
       return { ok: false, error: 'expired' };
     }
     if (response.status === 409) {
-      if (code === 'SIGNUP_IDENTITY_DUPLICATE') return { ok: false, error: 'duplicateIdentity' };
+      if (code === 'SIGNUP_IDENTITY_DUPLICATE') {
+        const message = body && typeof body === 'object' && 'message' in body
+          && typeof body.message === 'string' && body.message.length <= 200 ? body.message : undefined;
+        return { ok: false, error: 'duplicateIdentity', message };
+      }
       if (code === 'IDENTITY_VERIFICATION_ATTEMPT_EXPIRED') return { ok: false, error: 'expired' };
       if (code === 'IDENTITY_VERIFICATION_NOT_COMPLETED') return { ok: false, error: 'incomplete' };
       return { ok: false, error: 'conflict' };

@@ -22,6 +22,8 @@
     <string>1.0.0</string>
     <key>CFBundleSignature</key>
     <string>????</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>현재 위치를 바탕으로 가입 지역을 추천하기 위해 위치를 사용합니다.</string>
     <key>CFBundleURLTypes</key>
     <array>
       <dict>

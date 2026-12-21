@@ -42,6 +42,7 @@ export function SignupIdentityScreen() {
   const [confirmationAttempt, setConfirmationAttempt] = useState<IdentityAttempt | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<keyof typeof messages | null>(null);
+  const [duplicateMessage, setDuplicateMessage] = useState<string>();
   const request = useRef<AbortController | null>(null);
   const activeWindow = useRef<IdentityAttempt | null>(null);
 
@@ -52,7 +53,7 @@ export function SignupIdentityScreen() {
   }, [session]);
 
   if (!session) {
-    return <LoginDestinationScreen title="Google 로그인이 필요해요" description="가입을 계속하려면 Google 계정을 다시 선택해 주세요." />;
+    return <LoginDestinationScreen title="소셜 로그인이 필요해요" description="가입을 계속하려면 같은 소셜 계정으로 다시 로그인해 주세요." />;
   }
   const canVerify = session.type !== 'preview' && supportsIdentityVerification;
   const signupBlocked = message === 'ageNotEligible' || message === 'duplicateIdentity';
@@ -76,6 +77,7 @@ export function SignupIdentityScreen() {
     request.current = controller;
     setBusy(true);
     setMessage(null);
+    setDuplicateMessage(undefined);
     setConfirmationAttempt(attemptToConfirm ?? null);
 
     const result = attemptToConfirm
@@ -100,6 +102,7 @@ export function SignupIdentityScreen() {
             break;
         }
         setMessage(result.error);
+        if (result.error === 'duplicateIdentity') setDuplicateMessage(result.message);
       }
       return;
     }
@@ -164,10 +167,14 @@ export function SignupIdentityScreen() {
         </View>
         {!canVerify && (
           <Text style={styles.description}>
-            {session.type === 'preview' ? '미리보기에서는 화면을 확인할 수 있어요.' : '본인인증 테스트는 Android 개발 빌드에서 진행해 주세요.'}
+            {session.type === 'preview' ? '미리보기에서는 화면을 확인할 수 있어요.' : '본인인증은 Android 또는 iOS 개발 빌드에서 진행해 주세요.'}
           </Text>
         )}
-        {message && <Text accessibilityRole="alert" style={styles.description}>{messages[message]}</Text>}
+        {message && <Text accessibilityRole="alert" style={styles.description}>{message === 'duplicateIdentity' ? duplicateMessage || messages[message] : messages[message]}</Text>}
+        {signupBlocked && (
+          <SignupPrimaryButton label="로그인으로 돌아가기"
+            onPress={() => { setSession(null); router.dismissTo('/'); }} style={styles.primary} />
+        )}
         {!signupBlocked && (
           <SignupPrimaryButton
             label={busy ? '확인 중…' : confirmationAttempt ? '인증 결과 다시 확인' : '본인확인 시작하기'}
