@@ -27,6 +27,15 @@ export type RecentGroup = {
   viewedAt: string;
 };
 
+export type FavoriteGroup = {
+  groupId: number;
+  name: string;
+  profileImageKey: string | null;
+  region: { code: string; name: string };
+  memberCount: number;
+  favoritedAt: string;
+};
+
 export class GroupRequestError extends Error {
   constructor(readonly status: number) {
     super('Group request failed');
@@ -76,6 +85,12 @@ export async function listRecentGroups(token: string, signal: AbortSignal): Prom
 
 export async function deleteRecentGroup(token: string, groupId: number, signal: AbortSignal) {
   await request(token, `users/me/recent-groups/${groupId}`, signal, 'DELETE');
+}
+
+export async function listFavoriteGroups(token: string, cursor: string | null, signal: AbortSignal):
+  Promise<{ groups: FavoriteGroup[]; nextCursor: string | null }> {
+  const path = cursor ? 'users/me/favorite-groups?cursor=' + encodeURIComponent(cursor) : 'users/me/favorite-groups';
+  return (await request(token, path, signal)).json();
 }
 
 export async function setGroupFavorite(token: string, groupId: number, favorite: boolean, signal: AbortSignal) {

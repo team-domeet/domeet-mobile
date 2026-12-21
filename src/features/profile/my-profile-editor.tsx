@@ -31,7 +31,10 @@ export function MyProfileEditor(props: Props) {
     const timer = setTimeout(() => controller.abort(), 12_000);
     void getMyProfileEdit(token, controller.signal).then((value) => {
       if (!active) return;
-      if (value === 'expired') return onExpired();
+      if (value === 'expired') {
+        setResult({ attempt, data: 'unavailable' });
+        return onExpired();
+      }
       setResult({ attempt, data: value === 'invalid' ? 'failed' : value });
     }).catch(() => {
       if (active) setResult({ attempt, data: 'failed' });
@@ -69,8 +72,11 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
   const [photo, setPhoto] = useState<Awaited<ReturnType<typeof prepareProfilePhoto>>>();
   const uploadedPhotoId = useRef<string | undefined>(undefined);
   const request = useRef<AbortController | null>(null);
+  const picking = useRef(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [nicknameRejected, setNicknameRejected] = useState(false);
+  const [photoError, setPhotoError] = useState('');
   const [confirming, setConfirming] = useState(false);
   const theme = useTheme();
   const inputStyle = [styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }];
@@ -89,12 +95,21 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
   const interests = new Map(profile.interests.map(({ id, name }) => [id, name]));
   for (const { value, label } of activeInterests) interests.set(value, label);
 
-  const validOptions = regions.some(({ value }) => value === regionCode)
-    && interestIds.every((id) => activeInterests.some(({ value }) => value === id));
+  const nameLength = [...nickname.trim()].length;
+  const nicknameError = nameLength < 2 || nameLength > 12 ? '닉네임은 2~12자로 입력해 주세요.'
+    : nicknameRejected ? '사용할 수 없는 닉네임이에요. 다른 닉네임을 입력해 주세요.' : '';
+  const regionError = regions.length > 0 && !regions.some(({ value }) => value === regionCode);
+  const interestError = !interestIds.length || interestIds.length > 5
+    || (activeInterests.length > 0 && interestIds.some((id) => !activeInterests.some(({ value }) => value === id)));
+  const bioError = bio.length > 150;
+  const validOptions = regions.length > 0 && activeInterests.length > 0 && !regionError && !interestError;
+  const canSave = dirty && validOptions && !nicknameError && !bioError && Boolean(photo || profile.profileImageKey);
 
   async function pickPhoto() {
+    if (picking.current || request.current) return;
+    picking.current = true;
     setBusy(true);
-    setMessage('');
+    setPhotoError('');
     try {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'] });
       if (result.canceled) return;
@@ -102,24 +117,22 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
       uploadedPhotoId.current = undefined;
       setPhoto(selected);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '사진을 읽을 수 없어요.');
+      setPhotoError(error instanceof Error ? error.message : '사진을 읽을 수 없어요.');
     } finally {
+      picking.current = false;
       setBusy(false);
     }
   }
 
   async function save() {
-    if (request.current || busy || !validOptions) return;
+    if (request.current || picking.current || busy || !canSave) return;
     const name = nickname.trim();
-    if ([...name].length < 2 || [...name].length > 12 || bio.length > 150 || !interestIds.length || interestIds.length > 5) {
-      setMessage('닉네임 2~12자, 소개 150자 이내, 관심사 1~5개를 확인해 주세요.');
-      return;
-    }
     const controller = new AbortController();
     request.current = controller;
     const timer = setTimeout(() => controller.abort(), 30_000);
     setBusy(true);
     setMessage('');
+    setPhotoError('');
     try {
       if (photo && !uploadedPhotoId.current) {
         const form = new FormData();
@@ -127,7 +140,7 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
         const uploaded = await uploadMyProfilePhoto(token, form, controller.signal);
         if (uploaded === 'expired') return await onExpired();
         if (typeof uploaded !== 'object' || !uploaded.photoId) {
-          setMessage('사진을 업로드하지 못했어요. 다시 확인해 주세요.');
+          setPhotoError('사진을 업로드하지 못했어요. 다시 확인해 주세요.');
           return;
         }
         uploadedPhotoId.current = uploaded.photoId;
@@ -145,7 +158,8 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
         onSaved(saved.profile);
       }
     } catch (error) {
-      setMessage(error instanceof ProfileNicknameError ? '사용할 수 없는 닉네임이에요. 다른 닉네임을 입력해 주세요.' : '프로필을 저장하지 못했어요. 다시 시도해 주세요.');
+      if (error instanceof ProfileNicknameError) setNicknameRejected(true);
+      else setMessage('프로필을 저장하지 못했어요. 다시 시도해 주세요.');
     } finally {
       request.current = null;
       clearTimeout(timer);
@@ -156,7 +170,7 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
   if (confirming) {
     return (
       <View style={styles.content}>
-        <ThemedText>저장하지 않은 변경을 취소할까요?</ThemedText>
+        <ThemedText>저장하지 않고 나가시겠어요?</ThemedText>
         <Button title="변경 취소" onPress={onCancel} />
         <Button title="계속 수정" onPress={() => setConfirming(false)} />
       </View>
@@ -166,13 +180,25 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
   return (
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <ThemedText type="subtitle">프로필 수정</ThemedText>
-      <ThemedText>출생 연도 {initial.birthYear ?? '정보 없음'}</ThemedText>
+      <ThemedText type="smallBold">출생 연도</ThemedText>
+      <View style={inputStyle} accessible accessibilityLabel={'출생 연도 ' + (initial.birthYear ?? '정보 없음') + ', 수정 불가'}>
+        <ThemedText themeColor="textSecondary">🔒 {initial.birthYear ? initial.birthYear + '년' : '정보 없음'}</ThemedText>
+      </View>
       {photo ? <Image source={{ uri: photo.uri }} accessibilityLabel="선택한 프로필 사진" style={styles.photo} /> :
         <ProfilePhoto key={profile.profileImageKey} uri={myProfilePhotoEndpoint()} token={token} label="현재 프로필 사진" size={88} />}
       <Button title="사진 교체" disabled={busy} onPress={() => void pickPhoto()} />
+      {photo && <Button title="선택한 사진 취소" disabled={busy} onPress={() => {
+        uploadedPhotoId.current = undefined;
+        setPhoto(undefined);
+        setPhotoError('');
+      }} />}
+      {!!photoError && <ThemedText accessibilityRole="alert" style={styles.error}>{photoError}</ThemedText>}
       <ThemedText type="smallBold">닉네임</ThemedText>
-      <TextInput accessibilityLabel="닉네임" value={nickname} onChangeText={setNickname} editable={!busy}
-        style={inputStyle} />
+      <TextInput accessibilityLabel="닉네임" value={nickname} onChangeText={(value) => {
+        setNickname(value);
+        setNicknameRejected(false);
+      }} editable={!busy} style={inputStyle} />
+      {!!nicknameError && <ThemedText accessibilityRole="alert" style={styles.error}>{nicknameError}</ThemedText>}
       <ThemedText type="smallBold">성별</ThemedText>
       <View style={styles.choices}>
         <Choice label="남성" selected={gender === 'MALE'} disabled={busy} onPress={() => setGender('MALE')} />
@@ -186,10 +212,9 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
           </>
         )
       )}
-      {regions.length > 0 && activeInterests.length > 0 && !validOptions && (
-        <ThemedText accessibilityRole="alert">현재 사용할 수 있는 동네와 관심사를 다시 선택해 주세요.</ThemedText>
-      )}
+
       <ThemedText type="smallBold">동네 · {selectedRegion}</ThemedText>
+      {regionError && <ThemedText accessibilityRole="alert" style={styles.error}>현재 사용할 수 있는 동네를 다시 선택해 주세요.</ThemedText>}
       {regions.length > 0 && (
         <TextInput accessibilityLabel="동네 검색" placeholder="동네 이름 검색" placeholderTextColor={theme.textSecondary}
           value={regionQuery} onChangeText={setRegionQuery} editable={!busy} style={inputStyle} />
@@ -202,6 +227,7 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
         }} />
       ))}
       <ThemedText type="smallBold">관심사 · {interestIds.length}/5</ThemedText>
+      {interestError && <ThemedText accessibilityRole="alert" style={styles.error}>현재 선택할 수 있는 관심사를 1~5개 선택해 주세요.</ThemedText>}
       <View style={styles.choices}>
         {[...interests].map(([id, label]) => (
           <Choice key={id} label={label} selected={interestIds.includes(id)}
@@ -211,8 +237,9 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
       </View>
       <ThemedText type="smallBold">소개</ThemedText>
       <TextInput accessibilityLabel="소개" value={bio} onChangeText={setBio} editable={!busy} multiline maxLength={150} style={inputStyle} />
-      {message && <ThemedText accessibilityRole="alert">{message}</ThemedText>}
-      <Button title={busy ? '처리 중…' : '저장'} disabled={busy || !dirty || !validOptions} onPress={() => void save()} />
+      {bioError && <ThemedText accessibilityRole="alert" style={styles.error}>소개는 150자 이내로 입력해 주세요.</ThemedText>}
+      {!!message && <ThemedText accessibilityRole="alert" style={styles.error}>{message}</ThemedText>}
+      <Button title={busy ? '처리 중…' : '저장'} disabled={busy || !canSave} onPress={() => void save()} />
       <Button title="취소" disabled={busy} onPress={() => dirty ? setConfirming(true) : onCancel()} />
     </ScrollView>
   );
@@ -234,5 +261,6 @@ const styles = StyleSheet.create({
   content: { padding: Spacing.four, gap: Spacing.two },
   input: { minHeight: 44, justifyContent: 'center', padding: Spacing.two, borderRadius: Spacing.two },
   photo: { width: 88, height: 88, borderRadius: 44 },
+  error: { color: '#D9462F' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
 });
