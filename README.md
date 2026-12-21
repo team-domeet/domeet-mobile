@@ -32,10 +32,13 @@ Google Play 업로드 키를 안전한 로컬 경로에 보관하고 Gradle 실�
 
 출시 빌드 전에 운영 API의 HTTPS 주소, Google 웹 클라이언트 ID, 카카오 네이티브 앱 키, Firebase 설정, 기기 푸시 활성화, 서버 가입 지역·관심사 마스터 데이터와 고객센터 주소를 준비합니다. Play App Signing 인증서와 로컬 업로드 인증서는 각각 해당 Google OAuth·카카오 설정에 등록합니다. 백엔드는 정식 약관, 운영 포트원 채널, FCM 발송 설정을 준비합니다.
 
+운영 빌드에서는 위 설정과 공개 Expo 환경변수를 Gradle 실행 프로세스의 환경변수로 제공합니다. 사전 검증 명령은 누락된 운영 설정, Firebase 패키지, 업로드 서명 설정, 대상 SDK 36 이상 및 ARM64를 확인합니다. 검증은 자격의 값을 출력하지 않습니다. 개발용 미서명 번들은 기존 app:bundleRelease 명령으로 생성할 수 있습니다.
+
 Windows에서는 CMake·Ninja의 경로 길이 오류를 피할 수 있도록 짧은 로컬 경로에 프로젝트를 배치합니다. PowerShell에서 `android` 디렉터리로 이동한 뒤 실행합니다.
 
 ```powershell
-.\gradlew.bat app:bundleRelease
+.\gradlew.bat :app:verifyProductionRelease
+.\gradlew.bat :app:bundleRelease -PdomeetProductionRelease=true
 jarsigner -verify app/build/outputs/bundle/release/app-release.aab
 ```
 
