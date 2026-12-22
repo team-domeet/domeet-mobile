@@ -24,14 +24,8 @@ const messages = {
   duplicateIdentity: '이미 가입한 계정이 있어요. 기존 계정으로 로그인해 주세요.',
   unavailable: '지금은 본인인증을 처리할 수 없어요. 잠시 후 다시 시도해 주세요.',
   network: '서버에 연결할 수 없어요. 연결을 확인하고 다시 시도해 주세요.',
-  cancelled: '본인인증을 취소했어요. 다시 시작할 수 있어요.',
   failed: '인증창에서 본인인증을 완료하지 못했어요. 다시 시작해 주세요.',
 };
-
-const verificationDetails = [
-  { icon: require('@/assets/images/auth/identity-lock.svg'), text: '본인 명의의 휴대폰을 준비해 주세요.' },
-  { icon: require('@/assets/images/auth/identity-shield.svg'), text: '인증 정보로 중복 가입 여부를 확인해요.' },
-];
 
 export function SignupIdentityScreen() {
   const { session, setSession } = useSignupSession();
@@ -118,7 +112,7 @@ export function SignupIdentityScreen() {
     activeWindow.current = null;
     setWindowAttempt(null);
     if (result === 'completed') void verify(attempt);
-    else setMessage(result);
+    else setMessage(result === 'failed' ? 'failed' : null);
   }
 
   return (
@@ -136,7 +130,7 @@ export function SignupIdentityScreen() {
             <Text style={styles.currentStep}>2</Text> / 4
           </Text>
         </View>
-        <Text accessibilityRole="header" style={styles.title}>{'안전한 만남을 위해\n본인확인이 필요해요'}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{'휴대폰으로\n본인을 확인해 주세요'}</Text>
         <Text style={styles.intro}>만 19세부터 가입할 수 있어요.</Text>
         <View style={styles.illustrationArea}>
           <Image
@@ -146,16 +140,6 @@ export function SignupIdentityScreen() {
             style={styles.illustration}
           />
         </View>
-        <View style={styles.details}>
-          {verificationDetails.map(({ icon, text }) => (
-            <View key={text} style={styles.detailRow}>
-              <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.detailBadge}>
-                <Image accessible={false} source={icon} contentFit="contain" style={styles.detailIcon} />
-              </View>
-              <Text style={styles.detailText}>{text}</Text>
-            </View>
-          ))}
-        </View>
         {!canVerify && (
           <Text style={styles.description}>
             {session.type === 'preview' ? '미리보기에서는 화면을 확인할 수 있어요.' : '본인인증은 Android 또는 iOS 개발 빌드에서 진행해 주세요.'}
@@ -163,6 +147,12 @@ export function SignupIdentityScreen() {
         )}
       </ScrollView>
       <View style={styles.footer}>
+        {!message && !confirmationAttempt && !busy && (
+          <View style={styles.hint}>
+            <Image accessible={false} source={require('@/assets/images/auth/identity-lock.svg')} style={styles.hintIcon} />
+            <Text style={styles.hintText}>본인 명의의 휴대폰이 필요해요</Text>
+          </View>
+        )}
         {message && <Text accessibilityRole="alert" style={styles.notice}>{message === 'duplicateIdentity' ? duplicateMessage || messages[message] : messages[message]}</Text>}
         {signupBlocked && (
           <SignupPrimaryButton label="로그인으로 돌아가기"
@@ -170,7 +160,7 @@ export function SignupIdentityScreen() {
         )}
         {!signupBlocked && (
           <SignupPrimaryButton
-            label={busy ? '확인 중…' : confirmationAttempt ? '인증 결과 다시 확인' : '휴대폰으로 인증하기'}
+            label={busy ? '확인 중…' : confirmationAttempt ? '인증 결과 다시 확인' : '인증 시작하기'}
             disabled={!canVerify}
             busy={busy}
             onPress={() => void verify(confirmationAttempt ?? undefined)}
@@ -204,13 +194,11 @@ const styles = StyleSheet.create({
   title: { color: SignupColors.text, fontSize: 28, lineHeight: 37, fontWeight: '700', letterSpacing: -0.7 },
   intro: { color: SignupColors.secondaryText, fontSize: 16, lineHeight: 23, marginTop: 12 },
   description: { color: SignupColors.secondaryText, fontSize: 14, lineHeight: 21, marginTop: 12 },
-  illustrationArea: { flexGrow: 1, minHeight: 96, justifyContent: 'center', alignItems: 'center' },
-  illustration: { position: 'absolute', width: '100%', maxWidth: 180, height: '84%', maxHeight: 162 },
-  details: { gap: 14 },
-  detailRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  detailBadge: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FDEEEB' },
-  detailIcon: { width: 20, height: 20 },
-  detailText: { flex: 1, color: '#343E4F', fontSize: 15, lineHeight: 22 },
+  illustrationArea: { flexGrow: 1, minHeight: 152, justifyContent: 'center', alignItems: 'center' },
+  illustration: { position: 'absolute', width: '76%', maxWidth: 268, height: '82%', maxHeight: 264 },
+  hint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 16 },
+  hintIcon: { width: 16, height: 16 },
+  hintText: { flexShrink: 1, color: SignupColors.secondaryText, fontSize: 14, lineHeight: 20 },
   footer: { width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 },
   notice: { color: SignupColors.secondaryText, fontSize: 14, lineHeight: 21, marginBottom: 12 },
   primary: { minHeight: 52 },
