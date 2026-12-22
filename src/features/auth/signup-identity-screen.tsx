@@ -19,7 +19,7 @@ const messages = {
   incomplete: '인증이 아직 확인되지 않았어요. 결과를 다시 확인해 주세요.',
   conflict: '현재 가입 상태를 확인할 수 없어요. 로그인 화면에서 다시 시작해 주세요.',
   birthDateInvalid: '본인인증에서 생년월일을 확인할 수 없어요. 본인인증을 다시 시작해 주세요.',
-  ageNotEligible: '연 나이 19세 이상부터 가입할 수 있어요.',
+  ageNotEligible: '만 19세 생일부터 가입할 수 있어요.',
   ciMissing: '중복 가입 여부를 확인할 수 없어요. 다른 인증 수단으로 다시 시도해 주세요.',
   duplicateIdentity: '이미 가입한 계정이 있어요. 기존 계정으로 로그인해 주세요.',
   unavailable: '지금은 본인인증을 처리할 수 없어요. 잠시 후 다시 시도해 주세요.',
@@ -131,7 +131,7 @@ export function SignupIdentityScreen() {
           </Text>
         </View>
         <Text accessibilityRole="header" style={styles.title}>{'휴대폰으로\n본인을 확인해 주세요'}</Text>
-        <Text style={styles.intro}>연 나이 19세부터 가입할 수 있어요.</Text>
+        <Text style={styles.intro}>만 19세부터 가입할 수 있어요.</Text>
         <View style={styles.illustrationArea}>
           <Image
             accessible={false}
