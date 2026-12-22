@@ -1,4 +1,5 @@
 import { getAuthEndpoint } from './auth-endpoint';
+import { parseMemberTokens } from './member-token-api';
 
 export type ProfileDraft = {
   photoId: string;
@@ -15,7 +16,7 @@ export class SignupRequestError extends Error {
 }
 
 async function request(token: string, path: string, method: 'PUT' | 'POST',
-  payload: FormData | ProfileDraft | { interestIds: number[] }, signal: AbortSignal, expectedStatus: number) {
+  payload: FormData | ProfileDraft | { interestIds: number[]; issueSession: true }, signal: AbortSignal, expectedStatus: number) {
   const endpoint = getAuthEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, `signup/${path}`);
   if (!endpoint) throw new SignupRequestError(0);
   const multipart = payload instanceof FormData;
@@ -51,6 +52,9 @@ export async function saveSignupProfile(token: string, draft: ProfileDraft, sign
 }
 
 export async function completeSignup(token: string, interestIds: number[], signal: AbortSignal) {
-  const body = await request(token, 'completions', 'POST', { interestIds }, signal, 200);
+  const startedAt = Date.now();
+  const body = await request(token, 'completions', 'POST', { interestIds, issueSession: true }, signal, 200);
   if (!('result' in body) || body.result !== 'SIGNUP_COMPLETED') throw new SignupRequestError(200);
+  // A replay confirms completion without issuing another member session.
+  return parseMemberTokens(body, startedAt);
 }
