@@ -45,11 +45,15 @@ function RequiredLabel({ children }: { children: string }) {
 }
 
 export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests' }) {
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const gridWidth = (Math.min(width, 480) - 40) / fontScale;
+  const chipSize = gridWidth >= 330 ? styles.fourColumns : gridWidth >= 246 ? styles.threeColumns : styles.twoColumns;
   const { session, setSession } = useSignupSession();
   const { options, loading: loadingOptions, retry: retryOptions } = useProfileOptions(Boolean(session && session.type !== 'preview'));
   const regions = session?.type === 'preview' ? signupRegions : options?.regions ?? [];
-  const interests = session?.type === 'preview' ? (signupInterests.length ? signupInterests : previewInterests) : options?.interests ?? [];
+  const interests = session?.type === 'preview'
+    ? (signupInterests.length >= maxInterests ? signupInterests : previewInterests)
+    : options?.interests ?? [];
   const [photo, setPhoto] = useState<Awaited<ReturnType<typeof prepareProfilePhoto>>>();
   const [photoId, setPhotoId] = useState<string>();
   const [nickname, setNickname] = useState('');
@@ -103,12 +107,13 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
   const validName = nameLength >= 2 && nameLength <= 12;
   const selectedRegion = regions.find(({ value }) => value === regionCode)?.label;
   const profileReady = Boolean(photo && !photoError && validName && !nicknameError && gender && selectedRegion);
+  const interestsReady = interestIds.length > 0 && interestIds.every((id) => interests.some(({ value }) => value === id));
   const nameHint = nicknameError || (nicknameBlurred && !validName ? '닉네임은 2~12자로 입력해 주세요.' : '');
 
   async function submit() {
     if (!session || request.current || picking.current) return;
     if (step === 'profile' && !profileReady) return;
-    if (step === 'interests' && (!interestIds.length || interestIds.some((id) => !interests.some(({ value }) => value === id)))) {
+    if (step === 'interests' && !interestsReady) {
       setMessage(`관심사를 1~${maxInterests}개 선택해 주세요.`);
       return;
     }
@@ -170,6 +175,7 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
 
   const hasOptions = step === 'profile' ? regions.length > 0 : interests.length > 0;
   const isProfile = step === 'profile';
+  const canContinue = isProfile ? profileReady : interestsReady;
   const stepNumber = isProfile ? 3 : 4;
 
   return (
@@ -185,8 +191,8 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
               onPress={() => router.canGoBack() ? router.back() : router.dismissTo('/')}>
               <View style={[styles.chevron, styles.backIcon]} />
             </Pressable>
-            <Text accessibilityLabel={`가입 4단계 중 ${stepNumber}단계`} style={isProfile ? styles.progress : styles.muted}>
-              <Text style={isProfile ? styles.currentStep : styles.accent}>{stepNumber}</Text> / 4
+            <Text accessibilityLabel={`가입 4단계 중 ${stepNumber}단계`} style={styles.progress}>
+              <Text style={styles.currentStep}>{stepNumber}</Text> / 4
             </Text>
           </View>
           {step === 'profile' ? (
@@ -255,19 +261,22 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
           ) : (
             <>
               <View style={styles.intro}>
-                <Text accessibilityRole="header" style={styles.title}>어떤 취미를 가지고 있나요?</Text>
-                <Text style={styles.muted}>{'관심사를 선택하면 취향이 비슷한 그룹을\n찾는 데 도움이 돼요.'}</Text>
+                <Text accessibilityRole="header" style={[styles.profileTitle, width < 350 && styles.compactTitle]}>{'어떤 취미를\n가지고 있나요?'}</Text>
+                <Text style={styles.subtitle}>{gridWidth < 310
+                  ? '관심사를 선택하면 취향이 비슷한\n그룹을 찾는 데 도움이 돼요.'
+                  : '관심사를 선택하면 취향이 비슷한 그룹을\n찾는 데 도움이 돼요.'}</Text>
               </View>
               <View style={styles.interestSection}>
                 <View style={styles.fieldHeader}>
-                  <Text accessibilityRole="header" style={styles.label}>관심사</Text>
-                  <Text style={styles.caption}>최대 {maxInterests}개 선택</Text>
+                  <RequiredLabel>관심사</RequiredLabel>
+                  <Text style={styles.muted}>최대 {maxInterests}개 선택</Text>
                 </View>
                 <View style={styles.interestOptions}>
                   {interests.map(({ value, label }) => {
                     const selected = interestIds.includes(value);
                     const disabled = busy || (!selected && interestIds.length >= maxInterests);
                     const icon = interestIcons.get(label);
+                    const longLabel = label.length >= 4;
                     return (
                       <Pressable key={value} accessibilityRole="checkbox" accessibilityLabel={label}
                         accessibilityState={{ checked: selected, disabled }} disabled={disabled}
@@ -277,15 +286,15 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
                             ? current.filter((id) => id !== value)
                             : current.length < maxInterests ? [...current, value] : current);
                         }}
-                        style={[styles.interestChip, selected && styles.selectedChip]}>
+                        style={[styles.interestChip, chipSize, longLabel && styles.tightChip, selected && styles.selectedChip]}>
                         {icon && <Text style={styles.interestIcon}>{icon}</Text>}
-                        <Text style={[styles.interestLabel, selected && styles.accent]}>{label}</Text>
+                        <Text style={[styles.interestLabel, longLabel && styles.longLabel, selected && styles.accent]}>{label}</Text>
                       </Pressable>
                     );
                   })}
                 </View>
                 <Text accessibilityLiveRegion="polite" style={styles.interestCount}>
-                  <Text style={styles.accent}>{interestIds.length}</Text> / {maxInterests}개 선택했어요
+                  <Text style={styles.selectedCount}>{interestIds.length}</Text> / {maxInterests}개 선택했어요
                 </Text>
               </View>
             </>
@@ -296,20 +305,14 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
             </Pressable>
           ))}
           {!!message && <Text accessibilityRole="alert">{message}</Text>}
-          {!isProfile && (
-            <SignupPrimaryButton label={busy ? '처리 중…' : '완료하고 계속하기'} busy={busy}
-              disabled={!hasOptions && session.type !== 'preview'} onPress={() => void submit()} style={styles.interestsPrimary} />
-          )}
         </ScrollView>
-        {isProfile && (
-          <View style={styles.footer}>
-            {!photo && validName && gender && selectedRegion && (
-              <Text accessibilityLiveRegion="polite" style={styles.photoHint}>프로필 사진을 추가하면 다음으로 넘어갈 수 있어요.</Text>
-            )}
-            <SignupPrimaryButton label={busy ? '처리 중…' : '다음'} busy={busy} disabled={!profileReady}
-              onPress={() => void submit()} style={[styles.next, !profileReady && styles.disabled]} />
-          </View>
-        )}
+        <View style={styles.footer}>
+          {isProfile && !photo && validName && gender && selectedRegion && (
+            <Text accessibilityLiveRegion="polite" style={styles.photoHint}>프로필 사진을 추가하면 다음으로 넘어갈 수 있어요.</Text>
+          )}
+          <SignupPrimaryButton label={busy ? '처리 중…' : isProfile ? '다음' : '완료하고 계속하기'} busy={busy}
+            disabled={!canContinue} onPress={() => void submit()} style={[styles.next, !canContinue && styles.disabled]} />
+        </View>
       </KeyboardAvoidingView>
       {choosingRegion && (
         <SignupRegionSheet regions={regions} selected={regionCode} allowLocation={session.type !== 'preview'}
@@ -323,7 +326,6 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: SignupColors.background },
   content: { width: '100%', maxWidth: 480, alignSelf: 'center', padding: 24, paddingHorizontal: 18, paddingTop: 6, gap: 20 },
-  title: { color: '#151B28', fontSize: 26, fontWeight: '700' },
   profileContent: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 16, gap: 16 },
   progress: { color: '#9298A3', fontSize: 16 },
   currentStep: { color: SignupColors.accent },
@@ -335,7 +337,7 @@ const styles = StyleSheet.create({
   footer: { width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16 },
   next: { minHeight: 52 },
   disabled: { backgroundColor: '#D5D6D9' },
-  interestsContent: { flexGrow: 1 },
+  interestsContent: { paddingHorizontal: 20, paddingTop: 4, gap: 24 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   back: { minWidth: 44, minHeight: 44, justifyContent: 'center' },
   intro: { gap: 10 },
@@ -365,12 +367,17 @@ const styles = StyleSheet.create({
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   genderOption: { flex: 1, borderWidth: 1, borderColor: 'transparent', minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: SignupColors.fieldBackground },
   selectedOption: { borderColor: SignupColors.accent, backgroundColor: '#FFF1ED' },
-  interestSection: { gap: 12, marginTop: 28 },
-  interestOptions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 6, rowGap: 10 },
-  interestChip: { flexBasis: '23.5%', minWidth: 72, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, padding: 4, borderRadius: 24, borderWidth: 1, borderColor: 'transparent', backgroundColor: '#F3F4F6' },
+  interestSection: { gap: 14, marginTop: 28 },
+  interestOptions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '2%', rowGap: 13 },
+  fourColumns: { flexBasis: '23.5%' },
+  threeColumns: { flexBasis: '32%' },
+  twoColumns: { flexBasis: '49%' },
+  interestChip: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 2, paddingVertical: 6, borderRadius: 24, borderWidth: 1, borderColor: 'transparent', backgroundColor: '#F5F6F8' },
   selectedChip: { borderColor: SignupColors.accent, backgroundColor: '#FFF1ED' },
-  interestIcon: { fontSize: 16 },
-  interestLabel: { flexShrink: 1, color: '#151B28', fontSize: 13 },
-  interestCount: { color: '#687587', fontSize: 14, marginTop: 10 },
-  interestsPrimary: { marginTop: 'auto' },
+  tightChip: { gap: 2, paddingHorizontal: 0 },
+  longLabel: { fontSize: 12 },
+  interestIcon: { fontSize: 18 },
+  interestLabel: { flexShrink: 1, color: SignupColors.text, fontSize: 13, letterSpacing: -0.45, textAlign: 'center' },
+  interestCount: { color: SignupColors.secondaryText, fontSize: 14, marginTop: 12 },
+  selectedCount: { color: SignupColors.accent, fontSize: 16, fontWeight: '700' },
 });
