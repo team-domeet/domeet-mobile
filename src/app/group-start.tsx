@@ -10,14 +10,14 @@ import { GroupInvitationSheet } from '@/features/groups/group-invitation-sheet';
 
 const choices = [
   {
-    title: '새 그룹 만들기',
-    description: '친구들을 초대하고\n우리만의 그룹을 만들어 보세요.',
+    title: '그룹 만들기',
+    description: '친구들을 초대해 함께 시작해요',
     icon: require('@/assets/images/auth/group-create.svg'),
     action: 'create',
   },
   {
-    title: '기존 그룹 참여하기',
-    description: '친구에게 받은 초대 링크로\n그룹에 참여해 보세요.',
+    title: '그룹 참여하기',
+    description: '초대 링크로 참여해요',
     icon: require('@/assets/images/auth/group-join.svg'),
     action: 'join',
   },
@@ -39,11 +39,8 @@ export default function GroupStartScreen() {
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text accessibilityRole="header" style={[styles.title, compact && styles.compactTitle]}>
-          {'이제 친구들과\n함께 시작해 볼까요?'}
+          {'친구들과 함께\n시작해 볼까요?'}
         </Text>
-        <Text style={styles.intro}>{compact
-          ? '그룹을 만들거나 친구가 초대한\n그룹에 참여해 보세요.'
-          : '그룹을 만들거나 친구가 초대한 그룹에\n참여해 보세요.'}</Text>
         <View style={styles.art}>
           <Image accessible={false} source={require('@/assets/images/auth/group-start.svg')}
             contentFit="contain" style={styles.illustration} />
@@ -62,7 +59,7 @@ export default function GroupStartScreen() {
             <View style={styles.copy}>
               <Text style={styles.choice}>{title}</Text>
               <Text style={[styles.detail, compact && styles.compactDetail]}>
-                {compact && action === 'create' ? '친구들을 초대하고 우리만의\n그룹을 만들어 보세요.' : description}
+                {description}
               </Text>
             </View>
             <View style={styles.arrow} />
@@ -89,21 +86,20 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 60, paddingBottom: 16 },
   title: { fontSize: 30, fontWeight: '700', color: SignupColors.text, lineHeight: 40, letterSpacing: -0.9 },
   compactTitle: { fontSize: 26, lineHeight: 35 },
-  intro: { marginTop: 12, fontSize: 16, color: SignupColors.secondaryText, lineHeight: 23 },
-  art: { flexGrow: 1, minHeight: 156, alignItems: 'center', justifyContent: 'center' },
-  illustration: { position: 'absolute', width: '85%', height: '92%', maxHeight: 216 },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16, minHeight: 102, borderRadius: 14,
-    borderWidth: 1, borderColor: '#E8EBF0', marginTop: 14 },
+  art: { flexGrow: 1, maxHeight: 320, minHeight: 156, marginTop: 'auto', alignItems: 'center', justifyContent: 'center' },
+  illustration: { position: 'absolute', width: '94%', height: '96%', maxHeight: 240 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 15, minHeight: 84, borderRadius: 14,
+    borderWidth: 1, borderColor: '#E8EBF0', marginTop: 12 },
   compactCard: { padding: 12, gap: 10 },
   pressed: { backgroundColor: '#FFF5F2' },
-  badge: { width: 58, height: 58, borderRadius: 29, backgroundColor: '#FFF0ED', alignItems: 'center', justifyContent: 'center' },
+  badge: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#FFF4F1', alignItems: 'center', justifyContent: 'center' },
   compactBadge: { width: 44, height: 44 },
   icon: { width: 32, height: 32 },
-  copy: { flex: 1, gap: 6 },
+  copy: { flex: 1, gap: 4 },
   choice: { fontSize: 17, fontWeight: '700', color: SignupColors.text },
   detail: { fontSize: 14, lineHeight: 20, color: SignupColors.secondaryText, letterSpacing: -0.3 },
   compactDetail: { fontSize: 13, letterSpacing: -0.5 },
   arrow: { width: 9, height: 9, borderTopWidth: 1.8, borderRightWidth: 1.8, borderColor: '#8792A3', transform: [{ rotate: '45deg' }] },
-  skip: { marginTop: 16, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  skip: { marginTop: 'auto', paddingTop: 16, paddingBottom: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   skipText: { color: SignupColors.secondaryText, fontSize: 16 },
 });
