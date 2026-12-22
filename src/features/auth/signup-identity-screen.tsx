@@ -24,7 +24,6 @@ const messages = {
   duplicateIdentity: '이미 가입한 계정이 있어요. 기존 계정으로 로그인해 주세요.',
   unavailable: '지금은 본인인증을 처리할 수 없어요. 잠시 후 다시 시도해 주세요.',
   network: '서버에 연결할 수 없어요. 연결을 확인하고 다시 시도해 주세요.',
-  cancelled: '본인인증을 취소했어요. 다시 시작할 수 있어요.',
   failed: '인증창에서 본인인증을 완료하지 못했어요. 다시 시작해 주세요.',
 };
 
@@ -113,7 +112,7 @@ export function SignupIdentityScreen() {
     activeWindow.current = null;
     setWindowAttempt(null);
     if (result === 'completed') void verify(attempt);
-    else setMessage(result);
+    else setMessage(result === 'failed' ? 'failed' : null);
   }
 
   return (
