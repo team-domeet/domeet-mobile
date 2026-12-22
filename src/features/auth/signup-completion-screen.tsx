@@ -10,6 +10,7 @@ import { prepareProfilePhoto } from '@/features/profile/profile-photo-selection'
 
 import { LoginDestinationScreen } from './login-destination-screen';
 import { signupRoutes } from './login-preview';
+import { useMemberSession } from './member-session';
 import { completeSignup, saveSignupProfile, SignupRequestError, uploadSignupPhoto, type ProfileDraft } from './signup-completion-api';
 import { signupInterests, signupRegions, useProfileOptions } from './signup-options';
 import { SignupRegionSheet } from './signup-region-sheet';
@@ -27,6 +28,7 @@ const previewInterests = [...interestIcons.keys()].map((label, index) => ({ labe
 
 function errorMessage(error: unknown) {
   if (error instanceof SignupRequestError) {
+    if (error.code === 'SIGNUP_COMPLETION_UNAVAILABLE') return '가입을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.';
     if (error.code === 'NICKNAME_NOT_ALLOWED') return '사용할 수 없는 닉네임이에요. 다른 닉네임을 입력해 주세요.';
     if (error.status === 413) return '사진은 10MB 이하로 선택해 주세요.';
     if (error.status === 400) return '선택한 사진과 입력 항목을 확인해 주세요.';
@@ -49,6 +51,7 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
   const gridWidth = (Math.min(width, 480) - 40) / fontScale;
   const chipSize = gridWidth >= 330 ? styles.fourColumns : gridWidth >= 246 ? styles.threeColumns : styles.twoColumns;
   const { session, setSession } = useSignupSession();
+  const { startSession, startPreviewSession } = useMemberSession();
   const { options, loading: loadingOptions, retry: retryOptions } = useProfileOptions(Boolean(session && session.type !== 'preview'));
   const regions = session?.type === 'preview' ? signupRegions : options?.regions ?? [];
   const interests = session?.type === 'preview'
@@ -71,7 +74,7 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
   const [interestIds, setInterestIds] = useState<number[]>([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [completed, setCompleted] = useState(false);
+  const [needsLogin, setNeedsLogin] = useState(false);
   const request = useRef<AbortController | null>(null);
   const picking = useRef(false);
 
@@ -80,7 +83,7 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
     request.current = null;
   }, [session, step]);
 
-  if (completed) return <LoginDestinationScreen title="가입 완료" description="필수 프로필과 관심사 등록을 완료했어요." />;
+  if (needsLogin) return <LoginDestinationScreen title="가입이 완료됐어요" description="자동 로그인하지 못했어요. 가입한 소셜 계정으로 다시 로그인해 주세요." />;
   if (!session) return <LoginDestinationScreen title="소셜 로그인이 필요해요" description="가입을 계속하려면 같은 소셜 계정으로 다시 로그인해 주세요." />;
 
   async function choosePhoto() {
@@ -119,7 +122,11 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
     }
     if (session.type === 'preview') {
       if (step === 'profile') router.push({ pathname: '/signup/[step]', params: { step: 'interests' } });
-      else setCompleted(true);
+      else {
+        startPreviewSession();
+        router.replace('/group-start');
+        setSession(null);
+      }
       return;
     }
     const { token, expiresAt } = session;
@@ -150,11 +157,25 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
           router.replace({ pathname: '/signup/[step]', params: { step: signupRoutes[nextStep] } });
         }
       } else {
-        await completeSignup(token, interestIds, controller.signal);
-        if (request.current === controller) {
-          setCompleted(true);
+        const tokens = await completeSignup(token, interestIds, controller.signal);
+        if (request.current !== controller) return;
+        if (!tokens) {
+          setNeedsLogin(true);
           setSession(null);
+          return;
         }
+        try {
+          await startSession(tokens);
+        } catch {
+          if (request.current === controller) {
+            setNeedsLogin(true);
+            setSession(null);
+          }
+          return;
+        }
+        if (request.current !== controller) return;
+        router.replace('/group-start');
+        setSession(null);
       }
     } catch (error) {
       if (request.current !== controller) return;
