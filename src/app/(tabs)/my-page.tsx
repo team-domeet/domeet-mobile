@@ -23,14 +23,14 @@ export default function MyPage() {
           <ThemedText type="subtitle" accessibilityRole="header">마이페이지</ThemedText>
           {session?.type === 'authenticated' ? (
             <>
-              <ProfileSummary key={session.accessToken} token={session.accessToken} refreshSession={refreshSession} />
+              <ProfileSummary token={session.accessToken} refreshSession={refreshSession} />
               <View style={styles.menuRow}>
                 <Link href="/favorite-groups"><ThemedText type="linkPrimary">관심 그룹</ThemedText></Link>
                 <Link href="/recent-groups"><ThemedText type="linkPrimary">최근 본 그룹</ThemedText></Link>
                 <Link href="/account-settings"><ThemedText type="linkPrimary">계정 설정</ThemedText></Link>
               </View>
-              <MyGroups key={session.accessToken} token={session.accessToken} refreshSession={refreshSession} />
-              <ActiveMatchVoteCards key={`votes:${session.accessToken}`} token={session.accessToken} refreshSession={refreshSession} />
+              <MyGroups token={session.accessToken} refreshSession={refreshSession} />
+              <ActiveMatchVoteCards token={session.accessToken} refreshSession={refreshSession} />
             </>
           ) : (
             refreshStatus === 'failed' ? <Button title="로그인 상태 다시 확인" onPress={() => void refreshSession()} /> :
