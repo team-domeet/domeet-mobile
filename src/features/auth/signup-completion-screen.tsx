@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SignupColors } from '@/constants/theme';
@@ -36,7 +36,16 @@ function errorMessage(error: unknown) {
   return '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
 }
 
+function RequiredLabel({ children }: { children: string }) {
+  return (
+    <Text style={styles.label} accessibilityLabel={children + ', 필수'}>
+      {children}<Text style={styles.required}> *</Text>
+    </Text>
+  );
+}
+
 export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests' }) {
+  const { width } = useWindowDimensions();
   const { session, setSession } = useSignupSession();
   const { options, loading: loadingOptions, retry: retryOptions } = useProfileOptions(Boolean(session && session.type !== 'preview'));
   const regions = session?.type === 'preview' ? signupRegions : options?.regions ?? [];
@@ -183,10 +192,10 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
           {step === 'profile' ? (
             <>
               <View style={styles.intro}>
-                <Text accessibilityRole="header" style={styles.profileTitle}>나를 소개해 주세요</Text>
-                <Text style={styles.subtitle}>다른 그룹에 보일 프로필이에요.</Text>
+                <Text accessibilityRole="header" style={[styles.profileTitle, width < 350 && styles.compactTitle]}>프로필을 완성해 주세요</Text>
+                <Text style={styles.subtitle}>새로운 만남을 위한 첫걸음이에요.</Text>
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel={photo ? '프로필 사진 변경' : '프로필 사진 추가'}
+              <Pressable accessibilityRole="button" accessibilityLabel={photo ? '프로필 사진 변경, 필수' : '프로필 사진 추가, 필수'}
                 disabled={busy} onPress={() => void choosePhoto()} style={styles.photoButton}>
                 <View>
                   <View style={styles.avatar}>
@@ -197,11 +206,12 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
                     <View style={styles.camera}><View style={styles.lens} /></View>
                   </View>
                 </View>
+                <RequiredLabel>프로필 사진</RequiredLabel>
               </Pressable>
               {!!photoError && <Text accessibilityRole="alert" style={styles.error}>{photoError}</Text>}
               <View style={styles.field} onLayout={({ nativeEvent }) => { nicknameY.current = nativeEvent.layout.y; }}>
                 <View style={styles.fieldHeader}>
-                  <Text style={styles.label}>닉네임</Text>
+                  <RequiredLabel>닉네임</RequiredLabel>
                   <Text style={styles.caption}>{[...nickname].length}/12</Text>
                 </View>
                 <TextInput accessibilityLabel="닉네임" placeholder="닉네임 입력 (2~12자)" placeholderTextColor="#687587" style={styles.input}
@@ -213,7 +223,7 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
                 {!!nameHint && <Text accessibilityRole="alert" style={styles.error}>{nameHint}</Text>}
               </View>
               <View style={styles.field}>
-                <Text style={styles.label}>성별</Text>
+                <RequiredLabel>성별</RequiredLabel>
                 <View style={styles.options}>
                   {(['MALE', 'FEMALE'] as const).map((value) => (
                     <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: gender === value, disabled: busy }}
@@ -224,7 +234,7 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
                 </View>
               </View>
               <View style={styles.field}>
-                <Text style={styles.label}>거주 지역</Text>
+                <RequiredLabel>거주 지역</RequiredLabel>
                 <Pressable accessibilityRole="button" accessibilityState={{ expanded: choosingRegion, disabled: busy || !hasOptions }}
                   disabled={busy || !hasOptions} onPress={() => { Keyboard.dismiss(); setChoosingRegion(true); }} style={[styles.input, styles.regionButton]}>
                   <View style={styles.pin}><View style={styles.pinDot} /></View>
@@ -319,6 +329,7 @@ const styles = StyleSheet.create({
   currentStep: { color: SignupColors.accent },
   photoHint: { color: SignupColors.secondaryText, fontSize: 14, textAlign: 'center', marginBottom: 10 },
   profileTitle: { color: SignupColors.text, fontSize: 28, lineHeight: 37, fontWeight: '700', letterSpacing: -0.7 },
+  compactTitle: { fontSize: 25, lineHeight: 33 },
   subtitle: { color: SignupColors.secondaryText, fontSize: 16, lineHeight: 23 },
   error: { color: '#B63824', fontSize: 14, lineHeight: 20 },
   footer: { width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16 },
@@ -331,7 +342,8 @@ const styles = StyleSheet.create({
   muted: { color: SignupColors.secondaryText, fontSize: 14 },
   caption: { color: SignupColors.secondaryText, fontSize: 12, fontWeight: '400' },
   accent: { color: SignupColors.accentText },
-  photoButton: { alignSelf: 'center', marginVertical: 4 },
+  photoButton: { alignSelf: 'center', alignItems: 'center', gap: 8, marginTop: 4 },
+  required: { color: SignupColors.accent, fontSize: 14 },
   avatar: { width: 100, height: 100, borderRadius: 50, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: SignupColors.fieldBackground },
   avatarIcon: { width: 52, height: 52, tintColor: '#AEB7C5' },
   photo: { width: 100, height: 100 },
