@@ -63,7 +63,8 @@ export async function submitGoogleIdToken(
 
 export async function submitSocialIdToken(
   endpoint: string,
-  credentials: { provider: 'GOOGLE'; idToken: string } | { provider: 'KAKAO'; idToken: string; attemptId: string },
+  credentials: { provider: 'GOOGLE'; idToken: string } | { provider: 'KAKAO'; idToken: string; attemptId: string } |
+    { provider: 'APPLE'; idToken: string; attemptId: string; authorizationCode: string },
 ): Promise<GoogleLoginFeedback | GoogleLoginSuccess> {
   const requestStartedAt = Date.now();
   const controller = new AbortController();

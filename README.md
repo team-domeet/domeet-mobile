@@ -80,6 +80,14 @@ EXPO_PUBLIC_API_BASE_URL=https://<기기에서 접근 가능한 백엔드 호스
 - 로그인하고 알림함에서 기기 알림을 허용합니다. 앱이 백엔드에 FCM 기기 토큰을 등록합니다. 이후 시스템 설정에서 권한을 끄고 앱으로 돌아오면 등록을 해제합니다.
 - 실제 푸시를 수신하려면 백엔드에 FCM 발송 기능과 동일 Firebase 프로젝트의 서버 자격 설정이 필요합니다.
 
+## iOS Apple 로그인 테스트
+
+- Apple Developer에서 `com.teamdomeet.domeet`의 Sign in with Apple capability를 활성화하고 해당 권한이 포함된 프로비저닝 프로파일을 사용합니다. Mac에서 `pnpm install`, `cd ios`, `pod install` 후 Xcode 개발 빌드를 설치합니다.
+- 백엔드 Apple 로그인 PR을 연결하고 서버 환경에 `DOMEET_APPLE_CLIENT_ID`(iOS 번들 ID), `DOMEET_APPLE_CLIENT_SECRET`(Apple 서명 JWT), `DOMEET_APPLE_TOKEN_ENCRYPTION_KEY`(별도로 생성한 32바이트 무작위 키의 표준 Base64 값), `domeet.auth.social-login-attempts-enabled=true`를 설정합니다. 비밀 키와 JWT는 서버에만 유지하며 모든 서버 인스턴스가 동일한 암호화 키를 사용합니다.
+- iPhone에서 신규 가입, 기존 계정 로그인, 인증 취소, 만료된 로그인 시도를 확인합니다. Android·웹의 Apple 로그인은 별도 로그인 방식 연결이 필요합니다.
+- Apple 계정으로 가입한 회원의 탈퇴 요청 후 서버에서 Apple 토큰 폐기가 성공하고 재인증을 통한 신규 가입이 가능한지 확인합니다.
+- 관련 SDK: [Expo AppleAuthentication](https://docs.expo.dev/versions/latest/sdk/apple-authentication/).
+
 ## Android 본인인증 테스트
 
 - 포트원 SDK가 사용하는 WebView를 포함하도록 `pnpm android`로 Android 개발 빌드를 다시 설치합니다.

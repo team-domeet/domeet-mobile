@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { GoogleLoginFeedback, GoogleLoginSuccess } from './google-login-api';
 import { signInWithGoogle } from './google-sign-in';
 import { signInWithKakao } from './kakao-sign-in';
+import { signInWithApple } from './apple-sign-in';
 import { loginScenarios, previewSuccess, signupRoutes, type LoginScenario } from './login-preview';
 import { useMemberSession } from './member-session';
 import { useSignupSession } from './signup-session';
@@ -133,7 +134,7 @@ export function LoginScreen() {
     if (pendingTimer.current !== null || signingIn.current) return;
     setFeedback(null);
     setProvider(selectedProvider);
-    if (selectedProvider === 'apple' || (selectedProvider === 'kakao' && Platform.OS !== 'android')) {
+    if ((selectedProvider === 'apple' && Platform.OS !== 'ios') || (selectedProvider === 'kakao' && Platform.OS !== 'android')) {
       setFeedback('unavailable');
       return;
     }
@@ -146,7 +147,8 @@ export function LoginScreen() {
     signingIn.current = true;
     setPending(true);
     try {
-      const result = await (selectedProvider === 'kakao' ? signInWithKakao() : signInWithGoogle());
+      const result = await (selectedProvider === 'apple' ? signInWithApple()
+        : selectedProvider === 'kakao' ? signInWithKakao() : signInWithGoogle());
       if (typeof result === 'object') {
         await openLoginDestination(result);
       } else if (result !== 'cancelled') {
@@ -214,7 +216,10 @@ export function LoginScreen() {
           {feedback && (
             <View style={styles.feedback}>
               <Text accessibilityRole="alert" style={styles.feedbackText}>
-                {provider === 'kakao' && feedback === 'buildRequired' ? '카카오 로그인은 Android 개발 빌드에서 확인해 주세요.' :
+                {provider === 'apple' && feedback === 'buildRequired' ? 'Apple 로그인은 iOS 개발 빌드에서 확인해 주세요.' :
+                  provider === 'apple' && feedback === 'configuration' ? 'Apple 로그인 설정 또는 서버 주소를 확인해 주세요.' :
+                  provider === 'apple' && feedback === 'failure' ? 'Apple 인증에 실패했어요. 다시 시도해 주세요.' :
+                  provider === 'kakao' && feedback === 'buildRequired' ? '카카오 로그인은 Android 개발 빌드에서 확인해 주세요.' :
                   provider === 'kakao' && feedback === 'configuration' ? '카카오 로그인 설정 또는 서버 주소를 확인해 주세요.' :
                     provider === 'kakao' && feedback === 'failure' ? '카카오 인증에 실패했어요. 다시 시도해 주세요.' :
                       feedbackMessages[feedback]}
