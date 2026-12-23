@@ -23,19 +23,21 @@ const errors: Record<string, string> = {
 };
 
 type Props = {
+  initialToken?: string;
   accessToken: string;
   onClose: () => void;
   onExpired: () => Promise<void>;
   onJoined: (groupId: number) => void;
 };
 
-export function GroupInvitationSheet({ accessToken, onClose, onExpired, onJoined }: Props) {
-  const [input, setInput] = useState('');
+export function GroupInvitationSheet({ initialToken, accessToken, onClose, onExpired, onJoined }: Props) {
+  const [input, setInput] = useState(initialToken ?? '');
   const [preview, setPreview] = useState<InvitationPreview>();
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(initialToken === '' ? '올바른 초대 링크를 입력해 주세요.' : '');
   const [focused, setFocused] = useState(false);
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
+  const fromLink = !!initialToken && input === initialToken;
   useEffect(() => () => {
     request.current?.abort();
     request.current = null;
@@ -88,7 +90,7 @@ export function GroupInvitationSheet({ accessToken, onClose, onExpired, onJoined
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
             <View style={styles.header}>
               <Text accessibilityRole="header" style={styles.title}>
-                {preview ? '이 그룹에 참여할까요?' : '초대 링크를 입력해 주세요'}
+                {preview ? '이 그룹에 참여할까요?' : fromLink ? '그룹 초대가 도착했어요' : '초대 링크를 입력해 주세요'}
               </Text>
               <Pressable accessibilityRole="button" accessibilityLabel="닫기" style={styles.close} disabled={busy} onPress={onClose}>
                 <View style={styles.cross}><View style={styles.crossBar} /></View>
@@ -105,6 +107,8 @@ export function GroupInvitationSheet({ accessToken, onClose, onExpired, onJoined
                     <Text style={styles.detail}>멤버 {preview.memberCount}명</Text>
                   </View>
                 </View>
+              ) : fromLink ? (
+                <Text style={styles.detail}>그룹을 확인한 후 참여할 수 있어요.</Text>
               ) : (
                 <TextInput accessibilityLabel="초대 링크 또는 코드" placeholder="초대 링크 또는 코드 붙여넣기"
                   placeholderTextColor={SignupColors.secondaryText} autoCapitalize="none" autoCorrect={false}
@@ -118,7 +122,7 @@ export function GroupInvitationSheet({ accessToken, onClose, onExpired, onJoined
               <SignupPrimaryButton busy={busy} disabled={!input.trim()} onPress={submit}
                 style={!input.trim() ? styles.disabled : undefined}
                 label={busy ? (preview ? '참여 중…' : '확인 중…') : preview ? '참여하기' : '초대 확인하기'} />
-              {preview && (
+              {(preview || fromLink) && (
                 <Pressable accessibilityRole="button" disabled={busy} style={styles.change}
                   onPress={() => { setPreview(undefined); setInput(''); setFocused(false); setMessage(''); }}>
                   <Text style={styles.detail}>다른 초대 링크 입력하기</Text>

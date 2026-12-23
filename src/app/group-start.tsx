@@ -1,12 +1,13 @@
 import { Image } from 'expo-image';
-import { Redirect, router } from 'expo-router';
-import { useState } from 'react';
+import { Redirect, router, useIsFocused } from 'expo-router';
+import { useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SignupColors } from '@/constants/theme';
 import { useMemberSession } from '@/features/auth/member-session';
 import { GroupInvitationSheet } from '@/features/groups/group-invitation-sheet';
+import { getPendingInvitation, setPendingInvitation, subscribeInvitation } from '@/features/groups/invitation-link';
 
 const choices = [
   {
@@ -27,6 +28,12 @@ export default function GroupStartScreen() {
   const { session, refreshStatus, refreshSession } = useMemberSession();
   const { width } = useWindowDimensions();
   const [joining, setJoining] = useState(false);
+  const focused = useIsFocused();
+  const pending = useSyncExternalStore(subscribeInvitation, getPendingInvitation, () => null);
+  function closeInvitation() {
+    setPendingInvitation(null);
+    setJoining(false);
+  }
   const [previewNotice, setPreviewNotice] = useState(false);
   const compact = width < 360;
 
@@ -70,10 +77,11 @@ export default function GroupStartScreen() {
           <Text style={styles.skipText}>나중에 할게요</Text>
         </Pressable>
       </ScrollView>
-      {joining && session.type === 'authenticated' && (
-        <GroupInvitationSheet accessToken={session.accessToken} onClose={() => setJoining(false)}
+      {focused && (joining || pending) && session.type === 'authenticated' && (
+        <GroupInvitationSheet key={pending?.revision} initialToken={pending?.token}
+          accessToken={session.accessToken} onClose={closeInvitation}
           onExpired={refreshSession} onJoined={(id) => {
-            setJoining(false);
+            closeInvitation();
             router.replace({ pathname: '/groups/[id]', params: { id: String(id) } });
           }} />
       )}
