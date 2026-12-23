@@ -139,47 +139,44 @@ function CreateGroupForm({ token, onExpired }: { token: string; onExpired: () =>
   if (createdId !== undefined) return <Redirect href={{ pathname: '/groups/[id]', params: { id: String(createdId) } }} />;
   return <>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-      <Text accessibilityRole="header" style={styles.title}>우리 그룹을 소개해 주세요</Text>
-      <View>
-        <View style={styles.row}>
-          <Pressable accessibilityRole="button" accessibilityLabel={photo ? '그룹 사진 변경' : '그룹 사진 추가'}
-            disabled={disabled} onPress={() => void choosePhoto()} style={styles.photoButton}>
+      <Text accessibilityRole="header" style={styles.title}>어떤 그룹을 만들까요?</Text>
+      <View style={styles.photoSection}>
+        <Pressable accessibilityRole="button" accessibilityLabel={photo ? '그룹 사진 변경' : '그룹 사진 추가, 선택'}
+          disabled={disabled} onPress={() => void choosePhoto()} style={styles.photoAction}>
+          <View style={styles.photoButton}>
             {photo ? <Image source={photo.uri} contentFit="cover" style={styles.preview} /> :
               <Image source={require('@/assets/images/auth/group-create.svg')} style={styles.people} />}
             <View style={styles.badge}><Text style={styles.plus}>+</Text></View>
-          </Pressable>
-          <View style={styles.photoCopy}>
-            <Text style={styles.label}>그룹 사진 <Text style={styles.hint}>(선택)</Text></Text>
-            {photo ? <Pressable accessibilityRole="button" disabled={disabled} hitSlop={8} onPress={() => {
-              setPhoto(undefined); uploaded.current = undefined; setPhotoError('');
-            }}><Text style={styles.error}>사진 삭제</Text></Pressable>
-              : <Text style={styles.hint}>그룹을 대표하는 사진을 올려 보세요</Text>}
           </View>
-        </View>
+          <Text style={styles.label}>{photo ? '사진 변경' : '사진 추가'} <Text style={styles.hint}>(선택)</Text></Text>
+        </Pressable>
+        {photo && <Pressable accessibilityRole="button" disabled={disabled} hitSlop={8} onPress={() => {
+          setPhoto(undefined); uploaded.current = undefined; setPhotoError('');
+        }}><Text style={styles.error}>사진 삭제</Text></Pressable>}
         {!!photoError && <Text accessibilityRole="alert" style={styles.error}>{photoError}</Text>}
       </View>
       <View style={styles.field}>
-        <FieldLabel title="그룹명" count={nameLength + ' / 20'} />
-        <TextInput accessibilityLabel="그룹명, 필수" placeholder="그룹 이름을 입력해 주세요" placeholderTextColor={colors.secondaryText}
+        <FieldLabel title="그룹 이름" count={nameLength + ' / 20'} />
+        <TextInput accessibilityLabel="그룹 이름, 필수" placeholder="예) 주말엔 맛집 탐방" placeholderTextColor={colors.secondaryText}
           style={styles.input} value={name} editable={!disabled} onChangeText={(value) => setName([...value].slice(0, 20).join(''))} />
-        {nameLength === 1 && <Text style={styles.error}>그룹명은 2~20자로 입력해 주세요.</Text>}
+        {nameLength === 1 && <Text style={styles.error}>그룹 이름은 2~20자로 입력해 주세요.</Text>}
       </View>
       <View style={styles.field}>
-        <FieldLabel title="그룹 소개" optional count={[...description].length + ' / 200'} />
-        <TextInput accessibilityLabel="그룹 소개" value={description} multiline editable={!disabled} style={[styles.input, styles.bio]}
-          placeholder="주로 함께 하는 활동을 알려 주세요" placeholderTextColor={colors.secondaryText}
+        <FieldLabel title="한 줄 소개" optional count={[...description].length + ' / 200'} />
+        <TextInput accessibilityLabel="한 줄 소개" value={description} multiline editable={!disabled} style={[styles.input, styles.bio]}
+          placeholder="어떤 친구들이 모인 그룹인가요?" placeholderTextColor={colors.secondaryText}
           onChangeText={(value) => setDescription([...value].slice(0, 200).join(''))} />
       </View>
       <View style={styles.field}>
-        <FieldLabel title="활동 지역" />
+        <FieldLabel title="활동 동네" />
         <Pressable accessibilityRole="button" disabled={disabled || !regions.length} style={[styles.input, styles.region]}
           onPress={() => { Keyboard.dismiss(); setChoosingRegion(true); }}>
-          <Text style={[styles.regionName, !region && styles.placeholder]}>{region?.label ?? '주로 만나는 동네를 선택해 주세요'}</Text>
+          <Text style={[styles.regionName, !region && styles.placeholder]}>{region?.label ?? '동네 선택'}</Text>
           <View style={styles.arrow} />
         </Pressable>
       </View>
       <View style={styles.field}>
-        <FieldLabel title="관심사" count={interestIds.length + ' / ' + maxInterests + '개 선택'} />
+        <FieldLabel title="우리 그룹의 관심사" count={interestIds.length + ' / ' + maxInterests + '개 선택'} />
         <InterestGrid interests={interests} interestIds={interestIds} setInterestIds={setInterestIds} busy={disabled} />
         {!options && (loading ? <ActivityIndicator accessibilityLabel="지역 및 관심사 불러오는 중" />
           : <Button title="선택 목록 다시 시도" onPress={retry} disabled={busy} />)}
@@ -208,13 +205,14 @@ const styles = StyleSheet.create({
   content: { width: '100%', maxWidth: 480, alignSelf: 'center', padding: 20, gap: 24 },
   title: { color: colors.text, fontSize: 26, lineHeight: 36, fontWeight: '700', letterSpacing: -0.9 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  photoButton: { width: 76, height: 76, borderRadius: 38, backgroundColor: '#FFF2EF', alignItems: 'center', justifyContent: 'center' },
-  preview: { width: 76, height: 76, borderRadius: 38 },
+  photoButton: { width: 92, height: 92, borderRadius: 46, backgroundColor: '#FFF2EF', alignItems: 'center', justifyContent: 'center' },
+  preview: { width: 92, height: 92, borderRadius: 46 },
   people: { width: 40, height: 40 },
   badge: { position: 'absolute', right: -2, bottom: -2, backgroundColor: colors.accent, borderRadius: 14,
     width: 28, height: 28, borderWidth: 2, borderColor: colors.background, alignItems: 'center', justifyContent: 'center' },
   plus: { color: colors.background, fontSize: 21, lineHeight: 23, fontWeight: '600' },
-  photoCopy: { flex: 1, gap: 5 },
+  photoSection: { alignItems: 'center', gap: 12 },
+  photoAction: { alignItems: 'center', gap: 10 },
   field: { gap: 10 },
   label: { color: colors.text, fontWeight: '700', fontSize: 16 },
   hint: { color: colors.secondaryText, fontSize: 14, fontWeight: '400', letterSpacing: -0.35 },
