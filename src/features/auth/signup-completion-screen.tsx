@@ -5,6 +5,7 @@ import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { InterestGrid, interestIcons, maxInterests } from '@/components/interest-grid';
 import { SignupColors } from '@/constants/theme';
 import { prepareProfilePhoto } from '@/features/profile/profile-photo-selection';
 
@@ -17,13 +18,6 @@ import { SignupRegionSheet } from './signup-region-sheet';
 import { SignupPrimaryButton } from './signup-primary-button';
 import { useSignupSession } from './signup-session';
 
-const maxInterests = 5;
-const interestIcons = new Map([
-  ['맛집', '🍔'], ['카페', '☕'], ['영화', '🎬'], ['여행', '✈️'],
-  ['운동', '🏃'], ['게임', '🎮'], ['음악', '🎵'], ['술자리', '🍻'],
-  ['전시', '🎨'], ['독서', '📚'], ['캠핑', '🏕️'], ['스포츠', '⚽'],
-  ['요리', '🍳'], ['사진', '📷'], ['반려동물', '🐶'], ['노래방', '🎤'],
-]);
 const previewInterests = [...interestIcons.keys()].map((label, index) => ({ label, value: index + 1 }));
 
 function errorMessage(error: unknown) {
@@ -49,7 +43,6 @@ function RequiredLabel({ children }: { children: string }) {
 export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests' }) {
   const { width, fontScale } = useWindowDimensions();
   const gridWidth = (Math.min(width, 480) - 40) / fontScale;
-  const chipSize = gridWidth >= 330 ? styles.fourColumns : gridWidth >= 246 ? styles.threeColumns : styles.twoColumns;
   const { session, setSession } = useSignupSession();
   const { startSession, startPreviewSession } = useMemberSession();
   const { options, loading: loadingOptions, retry: retryOptions } = useProfileOptions(Boolean(session && session.type !== 'preview'));
@@ -292,28 +285,8 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
                   <RequiredLabel>관심사</RequiredLabel>
                   <Text style={styles.muted}>최대 {maxInterests}개 선택</Text>
                 </View>
-                <View style={styles.interestOptions}>
-                  {interests.map(({ value, label }) => {
-                    const selected = interestIds.includes(value);
-                    const disabled = busy || (!selected && interestIds.length >= maxInterests);
-                    const icon = interestIcons.get(label);
-                    const longLabel = label.length >= 4;
-                    return (
-                      <Pressable key={value} accessibilityRole="checkbox" accessibilityLabel={label}
-                        accessibilityState={{ checked: selected, disabled }} disabled={disabled}
-                        onPress={() => {
-                          setMessage('');
-                          setInterestIds((current) => current.includes(value)
-                            ? current.filter((id) => id !== value)
-                            : current.length < maxInterests ? [...current, value] : current);
-                        }}
-                        style={[styles.interestChip, chipSize, longLabel && styles.tightChip, selected && styles.selectedChip]}>
-                        {icon && <Text style={styles.interestIcon}>{icon}</Text>}
-                        <Text style={[styles.interestLabel, longLabel && styles.longLabel, selected && styles.accent]}>{label}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <InterestGrid interests={interests} interestIds={interestIds} setInterestIds={setInterestIds}
+                  busy={busy} onChange={() => setMessage('')} />
                 <Text accessibilityLiveRegion="polite" style={styles.interestCount}>
                   <Text style={styles.selectedCount}>{interestIds.length}</Text> / {maxInterests}개 선택했어요
                 </Text>
@@ -389,16 +362,6 @@ const styles = StyleSheet.create({
   genderOption: { flex: 1, borderWidth: 1, borderColor: 'transparent', minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: SignupColors.fieldBackground },
   selectedOption: { borderColor: SignupColors.accent, backgroundColor: '#FFF1ED' },
   interestSection: { gap: 14, marginTop: 28 },
-  interestOptions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '2%', rowGap: 13 },
-  fourColumns: { flexBasis: '23.5%' },
-  threeColumns: { flexBasis: '32%' },
-  twoColumns: { flexBasis: '49%' },
-  interestChip: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 2, paddingVertical: 6, borderRadius: 24, borderWidth: 1, borderColor: 'transparent', backgroundColor: '#F5F6F8' },
-  selectedChip: { borderColor: SignupColors.accent, backgroundColor: '#FFF1ED' },
-  tightChip: { gap: 2, paddingHorizontal: 0 },
-  longLabel: { fontSize: 12 },
-  interestIcon: { fontSize: 18 },
-  interestLabel: { flexShrink: 1, color: SignupColors.text, fontSize: 13, letterSpacing: -0.45, textAlign: 'center' },
   interestCount: { color: SignupColors.secondaryText, fontSize: 14, marginTop: 12 },
   selectedCount: { color: SignupColors.accent, fontSize: 16, fontWeight: '700' },
 });
