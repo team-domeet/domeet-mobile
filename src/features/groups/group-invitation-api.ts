@@ -1,13 +1,31 @@
 import { getApiEndpoint } from '@/features/auth/auth-endpoint';
 
 import { GroupRequestError } from './group-api';
+import { invitationLink, parseInvitationLink } from './invitation-link';
 
 export type InvitationPreview = { groupId: number; groupName: string; memberCount: number };
 
-// Only the configured invitation endpoint or a bare invitation token is accepted.
+export async function issueInvitation(groupId: number, accessToken: string, signal: AbortSignal) {
+  const endpoint = getApiEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, `groups/${groupId}/invitations`);
+  if (!endpoint) throw new GroupRequestError(0);
+  const response = await fetch(endpoint, {
+    method: 'POST', headers: { Authorization: `Bearer ${accessToken}` },
+    credentials: 'omit', cache: 'no-store', redirect: 'error', signal,
+  });
+  const data = await response.json().catch(() => null);
+  if (response.status !== 201) throw new GroupRequestError(response.status, data?.code);
+  if (typeof data?.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(data.token)
+    || typeof data.expiresAt !== 'string' || !(Date.parse(data.expiresAt) > Date.now())) {
+    throw new GroupRequestError(502);
+  }
+  return { link: invitationLink(data.token), expiresAt: Date.parse(data.expiresAt) };
+}
+
 export function readInvitationToken(input: string) {
   const prefix = getApiEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, 'group-invitations/');
   const value = input.trim();
+  const linked = parseInvitationLink(value);
+  if (linked) return linked;
   const token = prefix && value.startsWith(prefix) ? value.slice(prefix.length) : value;
   return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
 }

@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { LoginScreen } from '@/features/auth/login-screen';
 import { useMemberSession } from '@/features/auth/member-session';
+import { getPendingInvitation } from '@/features/groups/invitation-link';
 
 export default function IndexScreen() {
   const { session, refreshStatus, refreshSession } = useMemberSession();
@@ -23,7 +24,7 @@ export default function IndexScreen() {
       </SafeAreaView>
     );
   }
-  if (session?.type === 'authenticated') return <Redirect href="/home" />;
+  if (session?.type === 'authenticated') return <Redirect href={getPendingInvitation() ? '/group-start' : '/home'} />;
   return <LoginScreen />;
 }
 
