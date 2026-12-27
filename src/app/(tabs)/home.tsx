@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Button, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DomeetWordmark } from '@/components/domeet-wordmark';
 import { DiscoveryIcon } from '@/components/discovery-icon';
 import { hasUnreadNotifications, NotificationRequestError } from '@/features/notifications/notification-api';
 import { ThemedText } from '@/components/themed-text';
@@ -58,6 +59,7 @@ function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => P
   const [error, setError] = useState('');
   const request = useRef<AbortController | null>(null);
   const theme = useTheme();
+  const fieldColor = theme.text + '0A';
   const name = search.trim();
 
   useEffect(() => {
@@ -118,8 +120,7 @@ function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => P
     <>
       <View style={styles.header}>
         <View style={styles.brand}>
-          <ThemedText accessibilityRole="header" style={styles.logo}>두밋</ThemedText>
-          <View style={styles.ray} /><View style={[styles.ray, styles.sideRay]} />
+          <DomeetWordmark size={30} color={theme.text} />
           <Link href="/notifications" asChild>
             <Pressable accessibilityLabel={unread ? '알림함, 새 알림 있음' : '알림함'} style={styles.bell}>
               <DiscoveryIcon name="bell" size={25} color={theme.text} />
@@ -128,26 +129,27 @@ function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => P
           </Link>
         </View>
         <View style={styles.row}>
-          <View style={[styles.search, { backgroundColor: theme.backgroundElement }]}>
-            <DiscoveryIcon name="search" size={21} color={theme.textSecondary} />
-            <TextInput accessibilityLabel="그룹명 전국 검색" autoCapitalize="none" autoCorrect={false}
-              placeholder="그룹 이름으로 검색해 보세요" placeholderTextColor={theme.textSecondary} returnKeyType="search" maxLength={100}
+          <View style={styles.search}>
+            <View pointerEvents="none" style={[styles.searchBackground, { backgroundColor: fieldColor }]} />
+            <DiscoveryIcon name="search" size={18} color={theme.textSecondary} />
+            <TextInput hitSlop={{ left: 37, right: 10 }} accessibilityLabel="그룹명 전국 검색" autoCapitalize="none" autoCorrect={false}
+              placeholder="그룹 이름을 검색해 보세요" placeholderTextColor={theme.textSecondary} returnKeyType="search" maxLength={100}
               style={[styles.input, { color: theme.text }]} value={search} onChangeText={setSearch} />
             {!!search && <Pressable accessibilityRole="button" accessibilityLabel="검색어 지우기" hitSlop={10} onPress={() => setSearch('')}>
               <ThemedText themeColor="textSecondary" style={styles.clear}>×</ThemedText>
             </Pressable>}
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={'전체 필터, ' + count + '개 적용'} disabled={!applied}
-            style={[styles.filter, { borderColor: theme.backgroundElement }]} onPress={() => openFilter()}>
-            <DiscoveryIcon name="filter" color={count ? SignupColors.accent : theme.text} />
+            hitSlop={3} style={[styles.filter, { borderColor: theme.text + '0E' }]} onPress={() => openFilter()}>
+            <DiscoveryIcon name="filter" size={19} color={count ? SignupColors.accent : theme.text} />
           </Pressable>
         </View>
         {!!chips.length && <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.chips}>
           {chips.filter(chip => chip.key === 'region' || chip.active).map(({ key, label, active }) => (
-            <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: active }}
+            <Pressable key={key} hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="button" accessibilityState={{ selected: active }}
               onPress={() => openFilter(key)}
-              style={[styles.chip, { backgroundColor: active ? '#FFF1ED' : theme.backgroundElement }]}>
+              style={[styles.chip, { backgroundColor: active ? '#FFF1ED' : fieldColor }]}>
               {key === 'region' && <DiscoveryIcon name="pin" size={15} color={active ? SignupColors.accentText : theme.text} />}
               <ThemedText type="small" style={[styles.chipText, active && styles.accent]}>{label}</ThemedText>
               <DiscoveryIcon name="down" size={14} color={active ? SignupColors.accentText : theme.textSecondary} />
@@ -170,20 +172,18 @@ function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => P
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { paddingHorizontal: 14, paddingTop: 6, gap: 8 },
+  header: { paddingHorizontal: 14, paddingTop: 4, gap: 4 },
   brand: { alignItems: 'center', justifyContent: 'center', minHeight: 48 },
-  logo: { fontSize: 32, lineHeight: 44, fontWeight: '900', letterSpacing: -2 },
-  ray: { position: 'absolute', left: '50%', marginLeft: 28, top: 1, height: 9, width: 3.5, borderRadius: 2, backgroundColor: '#FF852C', transform: [{ rotate: '15deg' }] },
-  sideRay: { marginLeft: 36, top: 8, transform: [{ rotate: '64deg' }] },
-  bell: { position: 'absolute', right: -6, width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
+  bell: { position: 'absolute', right: -6, marginTop: 7, width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
   dot: { position: 'absolute', right: 7, top: 7, width: 8, height: 8, borderRadius: 4, backgroundColor: '#FF453A' },
-  row: { flexDirection: 'row', gap: 10 },
-  search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 13, borderRadius: 15 },
-  input: { flex: 1, minHeight: 42, fontSize: 15, paddingVertical: 8 },
+  row: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11 },
+  searchBackground: { ...StyleSheet.absoluteFill, top: 3, bottom: 3, borderRadius: 12 },
+  input: { flex: 1, minHeight: 44, fontSize: 14, paddingVertical: 6 },
   clear: { fontSize: 22 },
-  filter: { width: 42, minHeight: 42, borderWidth: 1, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  chips: { gap: 7, paddingVertical: 3 },
-  chip: { flexDirection: 'row', gap: 4, alignItems: 'center', paddingHorizontal: 10, borderRadius: 18, minHeight: 36 },
+  filter: { width: 38, minHeight: 38, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  chips: { gap: 7, paddingVertical: 6 },
+  chip: { flexDirection: 'row', gap: 4, alignItems: 'center', paddingHorizontal: 10, borderRadius: 16, minHeight: 32 },
   chipText: { fontSize: 13, fontWeight: '600' },
   accent: { color: SignupColors.accentText },
 });
