@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Linking, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 
 import { DiscoveryIcon } from '@/components/discovery-icon';
 import { ThemedText as Text } from '@/components/themed-text';
@@ -26,6 +26,7 @@ export function RegionPicker({ locating, setLocating, token, onExpired, regions,
   const [result, setResult] = useState<{ key: string; data: MapRegion[] }>();
   const [failure, setFailure] = useState<{ key: string; message: string }>();
   const [retry, setRetry] = useState(0);
+  const [position, setPosition] = useState<{ longitude: number; latitude: number }>();
   const [notice, setNotice] = useState('');
   const [cache] = useState(() => new Map<string, Boundary>());
   const location = useRef<AbortController | null>(null);
@@ -62,7 +63,6 @@ export function RegionPicker({ locating, setLocating, token, onExpired, regions,
     return false;
   }
   function toggle(code: string) {
-    setNotice('');
     if (locked) return;
     if (!code) return onChange([]);
     if (selected.has(code)) return onChange(codes.filter(c => c !== code));
@@ -71,37 +71,54 @@ export function RegionPicker({ locating, setLocating, token, onExpired, regions,
     onChange([...next].filter(c => !covered(c, next)));
   }
   function browse(code: string) {
+    setPosition(undefined);
     setParent(code);
     setQuery('');
     setSearch(false);
     setNotice('');
   }
   async function locate() {
+    if (locked) return;
     const controller = new AbortController();
     location.current = controller;
     setLocating(true);
-    setNotice('');
+    let deadline: ReturnType<typeof setTimeout> | undefined;
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (controller.signal.aborted) return;
       if (!permission.granted) {
-        setNotice('위치 권한이 없어요. 목록에서 지역을 선택해 주세요.');
-        setMap(false);
+        setPosition(undefined);
+        setNotice('');
+        Alert.alert('위치 권한이 필요해요', '설정에서 위치 접근을 허용한 뒤 내 위치를 다시 눌러 주세요. 권한 없이도 지역을 직접 선택할 수 있어요.', [
+          { text: '닫기', style: 'cancel' },
+          { text: '설정 열기', onPress: () => {
+            void Linking.openSettings().catch(() => Alert.alert('기기 설정에서 두밋의 위치 권한을 확인해 주세요.'));
+          } },
+        ]);
         return;
       }
-      const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      deadline = setTimeout(() => {
+        if (controller.signal.aborted) return;
+        controller.abort();
+        setLocating(false);
+        setPosition(undefined);
+        setNotice('위치 확인이 늦어지고 있어요. 다시 시도해 주세요.');
+      }, 20000);
+      const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
       if (controller.signal.aborted) return;
       const result = await resolveRegion(token, coords.longitude, coords.latitude, controller.signal);
       if (controller.signal.aborted) return;
       browse(result.parentCode ?? '');
-      if (!selected.has(result.code) && !covered(result.code, selected)) toggle(result.code);
-      setNotice(result.fullName);
+      setPosition({ longitude: coords.longitude, latitude: coords.latitude });
+      setNotice('내 위치 · ' + result.fullName);
     } catch (reason) {
       if (controller.signal.aborted) return;
       if (reason instanceof GroupRequestError && reason.status === 401) void onExpired();
+      setPosition(undefined);
       setNotice('현재 위치를 찾지 못했어요. 목록에서 선택해 주세요.');
       setMap(false);
     } finally {
+      clearTimeout(deadline);
       if (!controller.signal.aborted) setLocating(false);
     }
   }
@@ -155,7 +172,7 @@ export function RegionPicker({ locating, setLocating, token, onExpired, regions,
       <Text style={s.label}>{error}</Text><Text style={s.orange}>다시 시도</Text>
     </Pressable> : !rows ? <ActivityIndicator style={s.center} /> : !rows.length ?
       <Text style={s.message}>일치하는 지역이 없어요.</Text> :
-      map ? <RegionMap cache={cache} token={token} rows={rows} selected={new Set(rows.filter(r => selected.has(r.code) || covered(r.code, selected)).map(r => r.code))} onToggle={toggle} onExpired={onExpired}
+      map ? <RegionMap position={position} cache={cache} token={token} rows={rows} selected={new Set(rows.filter(r => selected.has(r.code) || covered(r.code, selected)).map(r => r.code))} onToggle={toggle} onExpired={onExpired}
         locating={locating} onLocate={locate} /> :
       <FlatList key={columns + parent + term} data={term ? rows : [null, ...rows]} numColumns={columns}
         keyboardShouldPersistTaps="handled" contentContainerStyle={s.grid} keyExtractor={item => item?.code ?? 'all'}

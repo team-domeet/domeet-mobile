@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { ThemedText as Text } from '@/components/themed-text';
 import { GroupRequestError, getBoundary, type Boundary, type MapRegion } from './group-api';
@@ -8,19 +8,37 @@ import { GroupRequestError, getBoundary, type Boundary, type MapRegion } from '.
 const source = { html: `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style>
-body{margin:0;background:#eaf4fa;overflow:hidden;touch-action:none;user-select:none}
+html,body{position:fixed;inset:0;margin:0;background:#eaf4fa;overflow:hidden;touch-action:none;user-select:none}
 svg{width:100vw;height:100vh;display:block}
 path{fill:#f8faf7;stroke:#b9c7c9;stroke-width:1;vector-effect:non-scaling-stroke;fill-rule:evenodd}
 path.active{fill:#ffbbaa;fill-opacity:.75;stroke:#ff5939;stroke-width:2}
 button{position:absolute;border:0;background:white;color:#1c3144;border-radius:18px;padding:6px 9px;font:600 12px sans-serif;box-shadow:0 2px 7px #23354926;white-space:nowrap;transform:translate(-50%,-50%)}
 button.active{color:white;background:#ff5939;z-index:1}
-</style><svg><g></g></svg><div></div>
+#dot{position:absolute;pointer-events:none;z-index:2;width:13px;height:13px;border-radius:50%;background:#247aff;border:3px solid white;box-shadow:0 0 0 8px #247aff29,0 2px 5px #1739684d;transform:translate(-50%,-50%)}
+</style><svg><g></g></svg><div></div><span id="dot" hidden></span>
 <script>
 const layer=document.querySelector('g'),labels=document.querySelector('div');
-let zoom=1,x=0,y=0,drag=null,moved=false;
+const dot=document.getElementById('dot');
+let zoom=1,x=0,y=0,moved=false,project,marker;
+function center(px,py){
+ zoom=Math.max(zoom,2.3);
+ x=innerWidth/2-zoom*px;
+ y=innerHeight/2-zoom*py;
+}
+function locate(point){
+ marker=point&&project(point);
+ dot.hidden=!marker;
+ if(marker){zoom=2.3;center(marker.x,marker.y);}
+ draw();
+}
 function draw(){
  layer.setAttribute('transform','translate('+x+' '+y+') scale('+zoom+')');
  const boxes=[];
+ if(marker){
+  const left=x+zoom*marker.x,top=y+zoom*marker.y;
+  dot.style.left=left+'px';dot.style.top=top+'px';
+  boxes.push({left,top,w:12});
+ }
  for(const el of [...labels.children].sort((a,b)=>b.classList.contains('active')-a.classList.contains('active'))){
   const left=x+zoom*el.dataset.x,top=y+zoom*el.dataset.y;
   el.style.left=left+'px';el.style.top=top+'px';
@@ -35,11 +53,7 @@ function highlight(codes){
  const added=codes.find(c=>!previous.includes(c));
  previous=codes;
  const target=[...labels.children].find(el=>el.dataset.code===added);
- if(target){
-  zoom=Math.max(zoom,2.3);
-  x=Math.min(0,Math.max(innerWidth*(1-zoom),innerWidth/2-zoom*target.dataset.x));
-  y=Math.min(0,Math.max(innerHeight*(1-zoom),innerHeight/2-zoom*target.dataset.y));
- }
+ if(target)center(target.dataset.x,target.dataset.y);
  for(const el of document.querySelectorAll('[data-code]'))el.classList.toggle('active',codes.includes(el.dataset.code));
  draw();
 }
@@ -48,9 +62,12 @@ function render(data){
  for(const r of data)for(const ring of r.rings)for(const [a,b] of ring){
   west=Math.min(west,a);east=Math.max(east,a);north=Math.max(north,b);south=Math.min(south,b);
  }
- const scale=Math.min((innerWidth-35)/((east-west)*.8),(innerHeight-52)/(north-south));
- const X=a=>((a-(west+east)/2)*scale*.8+innerWidth/2).toFixed(2);
- const Y=b=>(((north+south)/2-b)*scale+innerHeight/2).toFixed(2);
+ // Keep the projection identical for paths and later GPS fixes after the sheet resizes.
+ const width=innerWidth,height=innerHeight;
+ const scale=Math.min((width-35)/((east-west)*.8),(height-52)/(north-south));
+ const X=a=>((a-(west+east)/2)*scale*.8+width/2).toFixed(2);
+ const Y=b=>(((north+south)/2-b)*scale+height/2).toFixed(2);
+ project=([u,v])=>({x:+X(west+u*(east-west)),y:+Y(north-v*(north-south))});
  layer.replaceChildren();labels.replaceChildren();
  for(const r of data){
   const path=document.createElementNS('http://www.w3.org/2000/svg','path');
@@ -61,29 +78,44 @@ function render(data){
  }
  draw();
 }
-function magnify(f){
+function magnify(f,cx=innerWidth/2,cy=innerHeight/2,dx=0,dy=0){
  const next=Math.max(1,Math.min(32,zoom*f));
- x=next===1?0:innerWidth/2+(x-innerWidth/2)*next/zoom;
- y=next===1?0:innerHeight/2+(y-innerHeight/2)*next/zoom;zoom=next;draw();
+ const limit=(value,size)=>next===1?0:Math.min(size/2,Math.max(size/2-next*size,value));
+ x=limit(cx+dx+(x-cx)*next/zoom,innerWidth);
+ y=limit(cy+dy+(y-cy)*next/zoom,innerHeight);
+ zoom=next;draw();
 }
-document.onpointerdown=e=>{drag=[e.clientX-x,e.clientY-y];moved=false};
-document.onpointermove=e=>{
- if(!drag)return;
- const a=e.clientX-drag[0],b=e.clientY-drag[1];
- if(!moved&&Math.hypot(a-x,b-y)<6)return;
- moved=true;x=Math.min(0,Math.max(innerWidth*(1-zoom),a));y=Math.min(0,Math.max(innerHeight*(1-zoom),b));draw();
+const touches=new Map();
+function gesture(){
+ const [a,b=a]=touches.values();
+ return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)};
+}
+document.onpointerdown=e=>{
+ moved=touches.size>0;
+ touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ e.target.setPointerCapture(e.pointerId);
 };
-document.onpointerup=document.onpointercancel=()=>{drag=null};
+document.onpointermove=e=>{
+ if(!touches.has(e.pointerId))return;
+ const before=gesture();
+ if(!moved&&Math.hypot(e.clientX-before.x,e.clientY-before.y)<6)return;
+ moved=true;
+ touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ const after=gesture();
+ magnify(before.d>0?after.d/before.d:1,before.x,before.y,after.x-before.x,after.y-before.y);
+};
+document.onpointerup=document.onpointercancel=document.onlostpointercapture=e=>touches.delete(e.pointerId);
 document.onclick=e=>{if(!moved&&e.target.dataset.code)window.ReactNativeWebView.postMessage(e.target.dataset.code)};
 </script>` };
 
 type Props = {
+  position?: { longitude: number; latitude: number };
   cache: Map<string, Boundary>;
   token: string; rows: MapRegion[]; selected: Set<string>; onToggle: (code: string) => void;
   onExpired: () => Promise<void>; locating: boolean; onLocate: () => void;
 };
 
-export function RegionMap({ token, rows, selected, onToggle, onExpired, locating, onLocate, cache }: Props) {
+export function RegionMap({ position, token, rows, selected, onToggle, onExpired, locating, onLocate, cache }: Props) {
   const web = useRef<WebView<unknown>>(null);
 
   const [features, setFeatures] = useState<Boundary[]>();
@@ -128,6 +160,22 @@ export function RegionMap({ token, rows, selected, onToggle, onExpired, locating
     if (ready && data) web.current?.injectJavaScript('highlight(' + JSON.stringify([...selected]) + ');true;');
   }, [ready, data, selected]);
 
+  useEffect(() => {
+    if (!ready || !data) return;
+    let point: number[] | null = null;
+    if (position) {
+      let west = Infinity, east = -Infinity, north = -Infinity, south = Infinity;
+      for (const region of data) for (const ring of region.rings) for (const [lon, lat] of ring) {
+        west = Math.min(west, lon);
+        east = Math.max(east, lon);
+        north = Math.max(north, lat);
+        south = Math.min(south, lat);
+      }
+      point = [(position.longitude - west) / (east - west), (north - position.latitude) / (north - south)];
+    }
+    web.current?.injectJavaScript('locate(' + JSON.stringify(point) + ');true;');
+  }, [ready, data, position]);
+
   if (failed) return <Pressable style={s.center} onPress={() => { setReady(false); setFailed(false); setRetry(n => n + 1); }}>
     <Text>지도를 불러오지 못했어요. 다시 시도</Text>
   </Pressable>;
@@ -148,7 +196,10 @@ export function RegionMap({ token, rows, selected, onToggle, onExpired, locating
         <Text style={s.symbol}>{f > 1 ? '+' : '−'}</Text>
       </Pressable>)}</View>
     </View>
-    <Text style={s.credit}>{features[0]?.properties.attribution}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel="지도 데이터 출처 자세히 보기"
+      onPress={() => Alert.alert('지도 데이터 출처', features[0]?.properties.attribution)}>
+      <Text style={s.credit}>통계청 SGIS · admdongkor · 두밋 가공  ⓘ</Text>
+    </Pressable>
   </View>;
 }
 
@@ -159,5 +210,5 @@ const s = StyleSheet.create({
   zoom: { position: 'absolute', right: 14, bottom: 10, borderRadius: 20, overflow: 'hidden', elevation: 3, gap: 1, backgroundColor: '#E7EAEE' },
   text: { color: '#182737', fontSize: 14, fontWeight: '600' },
   symbol: { color: '#182737', fontSize: 24 },
-  credit: { fontSize: 10, lineHeight: 14, paddingHorizontal: 8, color: '#4A5966', backgroundColor: '#F7FBFD' },
+  credit: { fontSize: 11, lineHeight: 18, textAlign: 'right', paddingVertical: 5, paddingHorizontal: 14, color: '#4A5966', backgroundColor: '#F7FBFD' },
 });
