@@ -73,12 +73,10 @@ export default function AppTabs() {
       <Tabs.Screen name="my-page" options={{
         title: '마이페이지',
         tabBarIcon: ({ focused }) => (
-          <View style={[styles.ring, { borderColor: focused ? theme.text : 'transparent' }]}>
-            <View style={[styles.avatar, { backgroundColor: theme.backgroundElement }]}>
-              <DiscoveryIcon name="user" size={18} color={focused ? theme.text : inactive} />
-              {token && uri && <Image key={token} cachePolicy="none" contentFit="cover"
-                source={{ uri, headers: { Authorization: 'Bearer ' + token } }} style={StyleSheet.absoluteFill} />}
-            </View>
+          <View style={[styles.avatar, { backgroundColor: theme.backgroundElement }]}>
+            <DiscoveryIcon name="user" size={18} color={focused ? theme.text : inactive} />
+            {token && uri && <Image key={token} cachePolicy="none" contentFit="cover"
+              source={{ uri, headers: { Authorization: 'Bearer ' + token } }} style={StyleSheet.absoluteFill} />}
           </View>
         ),
       }} />
@@ -90,6 +88,5 @@ const styles = StyleSheet.create({
   slot: { width: '33.333333%', flex: 1, alignItems: 'center', paddingVertical: 5 },
   highlight: { width: '76%', maxWidth: 128, flex: 1, borderRadius: 20,
     boxShadow: '0 2px 5px rgba(25, 34, 52, 0.08)' },
-  ring: { width: 29, height: 29, borderRadius: 15, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 24, height: 24, borderRadius: 12, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
 });
