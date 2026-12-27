@@ -115,7 +115,7 @@ function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => P
     { key: 'gender', label: { ALL: '성별', MALE: '남자', FEMALE: '여자', MIXED: '혼성' }[applied.gender], active: applied.gender !== 'ALL' },
     { key: 'interests', label: applied.interestIds.length ? '관심사 ' + applied.interestIds.length : '관심사', active: !!applied.interestIds.length },
   ] as const : [];
-  const count = chips.filter((chip) => chip.active).length;
+  const count = chips.filter((chip) => chip.key !== 'region' && chip.active).length;
   return (
     <>
       <View style={styles.header}>

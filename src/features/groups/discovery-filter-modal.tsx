@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DiscoveryIcon } from '@/components/discovery-icon';
 import { interestIcons } from '@/components/interest-grid';
 import { SignupPrimaryButton } from '@/features/auth/signup-primary-button';
 import { ThemedText } from '@/components/themed-text';
@@ -9,6 +10,7 @@ import { ThemedView } from '@/components/themed-view';
 import { SignupColors, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
+import { AgeRange } from './age-range';
 import { defaultDiscoveryFilter, type DiscoveryFilter, type DiscoveryOptions, type DiscoveryRegion } from './group-api';
 
 const genders = [{ value: 'ALL', label: '전체' }, { value: 'MALE', label: '남자' },
@@ -43,6 +45,9 @@ export function DiscoveryFilterModal({ section, initial, options, busy, error, o
   const [query, setQuery] = useState('');
   const [level, setLevel] = useState<DiscoveryRegion['level']>('SIDO');
   const theme = useTheme();
+  const startY = useRef(0);
+  const count = section === 'region' ? draft.regionCodes.length :
+    Number(draft.gender !== 'ALL') + Number(draft.minAge !== null) + Number(draft.interestIds.length > 0);
   const regions = new Map(options.regions.map((region) => [region.code, region]));
   const selected = new Set(draft.regionCodes);
   const visible = options.regions.filter((region) => query.trim()
@@ -51,7 +56,7 @@ export function DiscoveryFilterModal({ section, initial, options, busy, error, o
   const maxAge = draft.maxAge ?? 60;
   function reset() {
     const cleared = {
-      all: defaultDiscoveryFilter, region: { regionCodes: [] }, gender: { gender: defaultDiscoveryFilter.gender },
+      all: { ...defaultDiscoveryFilter, regionCodes: draft.regionCodes }, region: { regionCodes: [] }, gender: { gender: defaultDiscoveryFilter.gender },
       age: { minAge: null, maxAge: null }, interests: { interestIds: [] },
     };
     setQuery('');
@@ -73,16 +78,23 @@ export function DiscoveryFilterModal({ section, initial, options, busy, error, o
   }
 
   return (
-    <Modal animationType="slide" onRequestClose={() => { if (!busy) onClose(); }}>
-      <ThemedView style={styles.screen}>
-        <SafeAreaView style={styles.screen}>
-          <View style={styles.header}>
-            <ThemedText type="subtitle" style={styles.title}>{filterTitles[section]}</ThemedText>
-            <Pressable accessibilityRole="button" disabled={busy} onPress={onClose} style={styles.action}><ThemedText>닫기</ThemedText></Pressable>
+    <Modal transparent animationType="fade" onRequestClose={() => { if (!busy) onClose(); }}>
+      <View style={styles.backdrop}>
+        <Pressable accessibilityLabel="필터 닫기" accessibilityRole="button" disabled={busy} style={StyleSheet.absoluteFill} onPress={onClose} />
+        <ThemedView style={styles.sheet}>
+          <View style={styles.handleArea} onStartShouldSetResponder={() => !busy}
+            onResponderGrant={event => { startY.current = event.nativeEvent.pageY; }}
+            onResponderRelease={event => { if (!busy && event.nativeEvent.pageY - startY.current > 40) onClose(); }}>
+            <View style={styles.handle} />
           </View>
-          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-            {(section === 'all' || section === 'region') && <>
-              {section === 'all' && <ThemedText type="smallBold">지역</ThemedText>}
+          <View style={styles.header}>
+            <ThemedText accessibilityRole="header" style={styles.title}>{filterTitles[section]}</ThemedText>
+            <Pressable accessibilityRole="button" accessibilityLabel="닫기" disabled={busy} onPress={onClose} style={styles.close}>
+              <ThemedText style={styles.cross}>×</ThemedText>
+            </Pressable>
+          </View>
+          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            {section === 'region' && <>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.regionChips}>
                 <Choice label="전체" selected={!selected.size} disabled={busy}
                   onPress={() => setDraft((current) => ({ ...current, regionCodes: [] }))} />
@@ -109,21 +121,21 @@ export function DiscoveryFilterModal({ section, initial, options, busy, error, o
               {visible.length === 80 && <ThemedText type="small" themeColor="textSecondary">지역명을 검색하면 더 정확하게 선택할 수 있어요.</ThemedText>}
             </>}
             {(section === 'all' || section === 'gender') && <>
-              {section === 'all' && <ThemedText type="smallBold">성별</ThemedText>}
+              {section === 'all' && <Heading icon="people" title="성별" />}
               <View style={styles.chips}>
-                {genders.map((item) => <Choice key={item.value} label={item.label} selected={draft.gender === item.value}
+                {genders.map((item) => <Choice gender key={item.value} label={item.label} selected={draft.gender === item.value}
                   disabled={busy} onPress={() => setDraft((current) => ({ ...current, gender: item.value }))} />)}
               </View>
             </>}
             {(section === 'all' || section === 'age') && <>
-              <ThemedText type="smallBold">평균 연령 · {minAge === 19 && maxAge === 60 ? '전체' : minAge + '세 ~ ' + (maxAge === 60 ? '60세 이상' : maxAge + '세')}</ThemedText>
-              <AgeSlider label="최소 연령" value={minAge} low={19} high={maxAge} disabled={busy}
-                onChange={(value) => setDraft((current) => ({ ...current, minAge: value, maxAge }))} />
-              <AgeSlider label="최대 연령" value={maxAge} low={minAge} high={60} disabled={busy}
-                onChange={(value) => setDraft((current) => ({ ...current, minAge, maxAge: value }))} />
+              {section === 'all' && <Heading icon="user" title="연령" />}
+              <AgeRange min={minAge} max={maxAge} disabled={busy} onChange={(low, high) => {
+                const all = low === 19 && high === 60;
+                setDraft(current => ({ ...current, minAge: all ? null : low, maxAge: all ? null : high }));
+              }} />
             </>}
             {(section === 'all' || section === 'interests') && <>
-              {section === 'all' && <ThemedText type="smallBold">관심사</ThemedText>}
+              {section === 'all' && <Heading icon="saved" title="관심사" />}
               <View style={styles.chips}>
                 {options.interests.map((item) => <Choice key={item.id} label={(interestIcons.get(item.name) ?? '✨') + ' ' + item.name} selected={draft.interestIds.includes(item.id)}
                   disabled={busy} onPress={() => setDraft((current) => ({
@@ -132,73 +144,66 @@ export function DiscoveryFilterModal({ section, initial, options, busy, error, o
                   }))} />)}
               </View>
             </>}
-            {!!error && <ThemedText accessibilityRole="alert">{error}</ThemedText>}
           </ScrollView>
-          <View style={styles.footer}>
-            <Pressable accessibilityRole="button" disabled={busy} onPress={reset} style={styles.action}><ThemedText>초기화</ThemedText></Pressable>
-            <SignupPrimaryButton label={busy ? '저장 중…' : '적용하기'} busy={busy} onPress={() => onApply(draft)} style={styles.screen} />
-          </View>
-        </SafeAreaView>
-      </ThemedView>
+          {!!error && <ThemedText accessibilityRole="alert" style={styles.error}>{error}</ThemedText>}
+          <SafeAreaView edges={['bottom']} style={{ borderTopWidth: 1, borderColor: theme.backgroundElement }}>
+            <View style={styles.footer}>
+              <Pressable accessibilityRole="button" disabled={busy} onPress={reset}
+                style={[styles.reset, { borderColor: theme.backgroundSelected }]}>
+                <ThemedText themeColor="textSecondary" style={styles.resetText}>초기화</ThemedText>
+              </Pressable>
+              <SignupPrimaryButton label={busy ? '저장 중…' : count ? '적용하기 (' + count + ')' : '적용하기'}
+                busy={busy} onPress={() => onApply(draft)} style={styles.apply} />
+            </View>
+          </SafeAreaView>
+        </ThemedView>
+      </View>
     </Modal>
   );
 }
 
-function Choice({ label, selected, disabled, onPress }: {
-  label: string; selected: boolean; disabled: boolean; onPress: () => void;
-}) {
+function Heading({ icon, title }: { icon: 'people' | 'user' | 'saved'; title: string }) {
   const theme = useTheme();
-  return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected, disabled }}
-    disabled={disabled} onPress={onPress}
-    style={[styles.chip, { borderColor: selected ? SignupColors.accent : theme.backgroundSelected,
-      backgroundColor: selected ? '#FFF1ED' : theme.backgroundElement }]}>
-    <ThemedText type="small" style={selected ? { color: SignupColors.accentText } : undefined}>{label}</ThemedText>
-  </Pressable>;
-}
-
-function AgeSlider({ label, value, low, high, disabled, onChange }: {
-  label: string; value: number; low: number; high: number; disabled: boolean; onChange: (value: number) => void;
-}) {
-  const [width, setWidth] = useState(0);
-  const origin = useRef(0);
-  const adjust = (x: number) => onChange(Math.max(low, Math.min(high, 19 + Math.round(x / Math.max(1, width) * 41))));
-  const position = (value - 19) / 41 * width;
-  return <View style={styles.ageRow}>
-    <ThemedText type="small">{label} {value === 60 ? '60세 이상' : value + '세'}</ThemedText>
-    <View accessible accessibilityRole="adjustable" accessibilityLabel={label}
-      accessibilityValue={{ min: low, max: high, now: value }} accessibilityState={{ disabled }}
-      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-      onAccessibilityAction={(event) => {
-        if (!disabled) onChange(Math.max(low, Math.min(high, value + (event.nativeEvent.actionName === 'increment' ? 1 : -1))));
-      }}
-      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-      onStartShouldSetResponder={() => !disabled}
-      onResponderGrant={(event) => {
-        origin.current = event.nativeEvent.pageX - event.nativeEvent.locationX;
-        adjust(event.nativeEvent.locationX);
-      }}
-      onResponderMove={(event) => adjust(event.nativeEvent.pageX - origin.current)} style={styles.trackHit}>
-      <View pointerEvents="none" style={styles.track} />
-      <View pointerEvents="none" style={[styles.fill, { width: position }]} />
-      <View pointerEvents="none" style={[styles.thumb, { left: Math.max(0, Math.min(width - 18, position - 9)) }]} />
-    </View>
+  return <View style={styles.heading}>
+    <DiscoveryIcon name={icon} size={19} color={theme.text} />
+    <ThemedText style={styles.headingText}>{title}</ThemedText>
   </View>;
 }
 
+function Choice({ gender, label, selected, disabled, onPress }: {
+  gender?: boolean; label: string; selected: boolean; disabled: boolean; onPress: () => void;
+}) {
+  const theme = useTheme();
+  return <Pressable accessibilityRole={gender ? "radio" : "checkbox"} accessibilityState={{ checked: selected, disabled }}
+    disabled={disabled} onPress={onPress}
+    style={[styles.chip, gender && styles.gender, { borderColor: selected ? SignupColors.accent : 'transparent',
+      backgroundColor: selected ? '#FFF1ED' : theme.backgroundElement }]}>
+    <ThemedText type="small" style={[styles.label, selected && styles.selected]}>{label}</ThemedText>
+  </Pressable>;
+}
+
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  title: { fontSize: 23, fontWeight: '700' },
-  action: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 },
-  header: { paddingTop: 12, paddingHorizontal: Spacing.four, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  content: { padding: Spacing.four, gap: Spacing.three },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#00000069' },
+  sheet: { maxHeight: '90%', borderTopLeftRadius: 26, borderTopRightRadius: 26, overflow: 'hidden' },
+  handleArea: { alignItems: 'center', paddingTop: 11, paddingBottom: 4 },
+  handle: { width: 38, height: 5, borderRadius: 3, backgroundColor: '#C6CAD3' },
+  header: { paddingLeft: 20, paddingRight: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { fontSize: 21, lineHeight: 30, fontWeight: '700' },
+  close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  cross: { fontSize: 29, lineHeight: 34, fontWeight: '400' },
+  content: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 26, gap: 12 },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
+  headingText: { fontWeight: '700', fontSize: 16 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 6, rowGap: 8 },
   regionChips: { flexDirection: 'row', gap: Spacing.two },
-  chip: { borderRadius: 20, borderWidth: 1, minHeight: 40, paddingHorizontal: 12, justifyContent: 'center' },
+  chip: { borderRadius: 22, borderWidth: 1, minHeight: 36, paddingHorizontal: 10, justifyContent: 'center', alignItems: 'center' },
+  gender: { width: '21%' },
+  label: { fontSize: 13 },
+  selected: { color: SignupColors.accentText, fontWeight: '700' },
   input: { padding: Spacing.three, borderRadius: 10, minHeight: 44 },
-  footer: { gap: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: Spacing.three },
-  ageRow: { gap: 4 },
-  trackHit: { height: 44, justifyContent: 'center' },
-  track: { height: 5, borderRadius: 3, backgroundColor: '#A0A0A0' },
-  fill: { position: 'absolute', height: 5, borderRadius: 3, backgroundColor: SignupColors.accent },
-  thumb: { position: 'absolute', width: 18, height: 18, borderRadius: 9, backgroundColor: SignupColors.accent },
+  footer: { gap: 10, flexDirection: 'row', padding: 16 },
+  reset: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 16 },
+  resetText: { fontWeight: '700' },
+  apply: { flex: 1, borderRadius: 16 },
+  error: { color: SignupColors.accentText, paddingHorizontal: 20, paddingBottom: 10 },
 });
