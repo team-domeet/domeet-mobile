@@ -11,6 +11,8 @@ import { Pressable, View, StyleSheet } from 'react-native';
 
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 
+import { useTheme } from '@/hooks/use-theme';
+import { DomeetWordmark } from './domeet-wordmark';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 
@@ -52,13 +54,14 @@ export function TabButton({ children, isFocused, ...props }: TabButtonProps) {
 }
 
 export function CustomTabList(props: TabListProps) {
+  const theme = useTheme();
 
   return (
     <View {...props} style={styles.tabListContainer}>
       <ThemedView type="backgroundElement" style={styles.innerContainer}>
-        <ThemedText type="smallBold" style={styles.brandText}>
-          두밋
-        </ThemedText>
+        <View style={styles.brandText}>
+          <DomeetWordmark size={20} color={theme.text} />
+        </View>
 
         {props.children}
 
@@ -89,6 +92,7 @@ const styles = StyleSheet.create({
   },
   brandText: {
     marginRight: 'auto',
+    paddingRight: 14,
   },
   pressed: {
     opacity: 0.7,
