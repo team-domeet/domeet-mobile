@@ -3,7 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DiscoveryIcon } from '@/components/discovery-icon';
-import { interestIcons } from '@/components/interest-grid';
+import { interestIcons, useInterestColumnStyle } from '@/components/interest-grid';
 import { SignupPrimaryButton } from '@/features/auth/signup-primary-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -41,6 +41,7 @@ export function DiscoveryFilterModal({ section, initial, options, busy, error, o
   onClose: () => void;
   onApply: (filter: DiscoveryFilter) => void;
 }) {
+  const column = useInterestColumnStyle();
   const [draft, setDraft] = useState(initial);
   const [query, setQuery] = useState('');
   const [level, setLevel] = useState<DiscoveryRegion['level']>('SIDO');
@@ -122,22 +123,23 @@ export function DiscoveryFilterModal({ section, initial, options, busy, error, o
             </>}
             {(section === 'all' || section === 'gender') && <>
               {section === 'all' && <Heading icon="people" title="성별" />}
-              <View style={styles.chips}>
+              <View style={styles.grid}>
                 {genders.map((item) => <Choice gender key={item.value} label={item.label} selected={draft.gender === item.value}
                   disabled={busy} onPress={() => setDraft((current) => ({ ...current, gender: item.value }))} />)}
               </View>
             </>}
             {(section === 'all' || section === 'age') && <>
-              {section === 'all' && <Heading icon="user" title="연령" />}
+              {section === 'all' && <Heading icon="user" title="평균 연령" />}
               <AgeRange min={minAge} max={maxAge} disabled={busy} onChange={(low, high) => {
                 const all = low === 19 && high === 60;
                 setDraft(current => ({ ...current, minAge: all ? null : low, maxAge: all ? null : high }));
               }} />
             </>}
             {(section === 'all' || section === 'interests') && <>
-              {section === 'all' && <Heading icon="saved" title="관심사" />}
-              <View style={styles.chips}>
-                {options.interests.map((item) => <Choice key={item.id} label={(interestIcons.get(item.name) ?? '✨') + ' ' + item.name} selected={draft.interestIds.includes(item.id)}
+              {section === 'all' && <Heading icon="heart" title="관심사" />}
+              <View style={styles.grid}>
+                {options.interests.map((item) => <Choice key={item.id} column={column} label={item.name}
+                  selected={draft.interestIds.includes(item.id)}
                   disabled={busy} onPress={() => setDraft((current) => ({
                     ...current, interestIds: current.interestIds.includes(item.id)
                       ? current.interestIds.filter((id) => id !== item.id) : [...current.interestIds, item.id],
@@ -162,23 +164,29 @@ export function DiscoveryFilterModal({ section, initial, options, busy, error, o
   );
 }
 
-function Heading({ icon, title }: { icon: 'people' | 'user' | 'saved'; title: string }) {
+function Heading({ icon, title }: { icon: 'people' | 'user' | 'heart'; title: string }) {
   const theme = useTheme();
   return <View style={styles.heading}>
-    <DiscoveryIcon name={icon} size={19} color={theme.text} />
+    <DiscoveryIcon name={icon} size={17} color={theme.textSecondary} />
     <ThemedText style={styles.headingText}>{title}</ThemedText>
   </View>;
 }
 
-function Choice({ gender, label, selected, disabled, onPress }: {
+function Choice({ column, gender, label, selected, disabled, onPress }: {
+  column?: ReturnType<typeof useInterestColumnStyle>;
   gender?: boolean; label: string; selected: boolean; disabled: boolean; onPress: () => void;
 }) {
   const theme = useTheme();
-  return <Pressable accessibilityRole={gender ? "radio" : "checkbox"} accessibilityState={{ checked: selected, disabled }}
+  const compact = column && label.length >= 4;
+  const neutral = theme.background === '#ffffff' ? '#F5F6F8' : theme.backgroundElement;
+  return <Pressable accessibilityLabel={label} accessibilityRole={gender ? "radio" : "checkbox"} accessibilityState={{ checked: selected, disabled }}
     disabled={disabled} onPress={onPress}
-    style={[styles.chip, gender && styles.gender, { borderColor: selected ? SignupColors.accent : 'transparent',
-      backgroundColor: selected ? '#FFF1ED' : theme.backgroundElement }]}>
-    <ThemedText type="small" style={[styles.label, selected && styles.selected]}>{label}</ThemedText>
+    style={[styles.chip, gender && styles.gender, column && styles.interest, column, { borderColor: selected ? SignupColors.accent : 'transparent',
+      backgroundColor: selected ? '#FFF1ED' : neutral }]}>
+    {column && <ThemedText style={styles.emoji}>{interestIcons.get(label) ?? '✨'}</ThemedText>}
+    <ThemedText type="small" style={[styles.label, compact && styles.compact, selected && styles.selected]}>
+      {label}
+    </ThemedText>
   </Pressable>;
 }
 
@@ -188,20 +196,24 @@ const styles = StyleSheet.create({
   handleArea: { alignItems: 'center', paddingTop: 11, paddingBottom: 4 },
   handle: { width: 38, height: 5, borderRadius: 3, backgroundColor: '#C6CAD3' },
   header: { paddingLeft: 20, paddingRight: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontSize: 21, lineHeight: 30, fontWeight: '700' },
+  title: { fontSize: 22, lineHeight: 32, fontWeight: '700', letterSpacing: -0.7 },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   cross: { fontSize: 29, lineHeight: 34, fontWeight: '400' },
-  content: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 26, gap: 12 },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
-  headingText: { fontWeight: '700', fontSize: 16 },
+  content: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 24, gap: 10 },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14 },
+  headingText: { fontWeight: '600', fontSize: 16, letterSpacing: -0.45 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '2%', rowGap: 9 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 6, rowGap: 8 },
   regionChips: { flexDirection: 'row', gap: Spacing.two },
   chip: { borderRadius: 22, borderWidth: 1, minHeight: 36, paddingHorizontal: 10, justifyContent: 'center', alignItems: 'center' },
-  gender: { width: '21%' },
-  label: { fontSize: 13 },
-  selected: { color: SignupColors.accentText, fontWeight: '700' },
+  gender: { flexGrow: 1, flexBasis: '21%', minHeight: 42, paddingHorizontal: 4, borderRadius: 14 },
+  interest: { minHeight: 44, flexDirection: 'row', gap: 3, paddingHorizontal: 1, borderRadius: 14 },
+  emoji: { fontSize: 17, lineHeight: 23 },
+  label: { flexShrink: 1, fontSize: 14, fontWeight: '500', letterSpacing: -0.45, textAlign: 'center' },
+  compact: { fontSize: 12 },
+  selected: { color: SignupColors.accentText, fontWeight: '600' },
   input: { padding: Spacing.three, borderRadius: 10, minHeight: 44 },
-  footer: { gap: 10, flexDirection: 'row', padding: 16 },
+  footer: { gap: 10, flexDirection: 'row', paddingHorizontal: 20, paddingVertical: 14 },
   reset: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 16 },
   resetText: { fontWeight: '700' },
   apply: { flex: 1, borderRadius: 16 },
