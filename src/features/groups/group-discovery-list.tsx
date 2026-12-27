@@ -8,7 +8,6 @@ import { BottomTabInset, Spacing } from '@/constants/theme';
 
 import { GroupRequestError, listGroups, type GroupCard, type DiscoveryFilter } from './group-api';
 import { DiscoveryCard } from './discovery-card';
-import type { useHomeFavorites } from './use-home-favorites';
 
 type DiscoveryState = {
   groups: GroupCard[];
@@ -18,8 +17,7 @@ type DiscoveryState = {
 
 const initialState: DiscoveryState = { groups: [], cursor: null, phase: 'initial' };
 
-export function GroupDiscoveryList({ token, name, filter, onExpired, onChangeFilter, favorites }: {
-  favorites: ReturnType<typeof useHomeFavorites>;
+export function GroupDiscoveryList({ token, name, filter, onExpired, onChangeFilter }: {
   token: string;
   name: string;
   filter: DiscoveryFilter;
@@ -118,7 +116,7 @@ export function GroupDiscoveryList({ token, name, filter, onExpired, onChangeFil
           ) : undefined
       }
       keyboardShouldPersistTaps="handled"
-      renderItem={({ item }) => <DiscoveryCard group={item} token={token} favorites={favorites} />}
+      renderItem={({ item }) => <DiscoveryCard group={item} token={token} />}
     />
   );
 }
@@ -133,8 +131,8 @@ function GroupCardSkeleton() {
 }
 
 const styles = StyleSheet.create({
-  content: { flexGrow: 1, gap: Spacing.three, padding: Spacing.four, paddingBottom: BottomTabInset + 56 },
+  content: { flexGrow: 1, gap: 10, padding: 14, paddingTop: 10, paddingBottom: BottomTabInset + 56 },
   row: { gap: Spacing.two },
   column: { flex: 1, maxWidth: '50%' },
-  skeleton: { height: 224, borderRadius: Spacing.three },
+  skeleton: { height: 190, borderRadius: Spacing.three },
 });

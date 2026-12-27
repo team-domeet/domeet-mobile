@@ -5,10 +5,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DiscoveryIcon } from '@/components/discovery-icon';
 import { hasUnreadNotifications, NotificationRequestError } from '@/features/notifications/notification-api';
-import { useHomeFavorites } from '@/features/groups/use-home-favorites';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { SignupColors, Spacing } from '@/constants/theme';
+import { SignupColors } from '@/constants/theme';
 import { useMemberSession } from '@/features/auth/member-session';
 import { CurrentSessionLogout } from '@/features/auth/current-session-logout';
 import { DiscoveryFilterModal, type FilterSection } from '@/features/groups/discovery-filter-modal';
@@ -44,7 +43,6 @@ function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => P
   const [options, setOptions] = useState<DiscoveryOptions>();
   const [editing, setEditing] = useState<FilterSection>();
   const [unread, setUnread] = useState(false);
-  const favorites = useHomeFavorites(token, onExpired);
   useFocusEffect(useCallback(() => {
     const controller = new AbortController();
     void hasUnreadNotifications(token, controller.signal).then((value) => {
@@ -110,7 +108,7 @@ function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => P
   }
   const labels = applied?.regionCodes.map((code) => options?.regions.find((region) => region.code === code)?.name ?? code) ?? [];
   const chips = applied ? [
-    { key: 'region', label: name ? '전국 검색' : labels.length ? labels[0] + (labels.length > 1 ? ' 외 ' + (labels.length - 1) : '') : '전체 지역', active: !name && labels.length > 0 },
+    { key: 'region', label: name ? '전국 검색' : labels.length ? labels[0] + (labels.length > 1 ? ' 외 ' + (labels.length - 1) : '') : '지역', active: !name && labels.length > 0 },
     { key: 'age', label: applied.minAge === null ? '나이' : applied.minAge + '~' + (applied.maxAge === 60 ? '60+' : applied.maxAge) + '세', active: applied.minAge !== null },
     { key: 'gender', label: { ALL: '성별', MALE: '남자', FEMALE: '여자', MIXED: '혼성' }[applied.gender], active: applied.gender !== 'ALL' },
     { key: 'interests', label: applied.interestIds.length ? '관심사 ' + applied.interestIds.length : '관심사', active: !!applied.interestIds.length },
@@ -146,7 +144,7 @@ function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => P
         </View>
         {!!chips.length && <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.chips}>
-          {chips.map(({ key, label, active }) => (
+          {chips.filter(chip => chip.key === 'region' || chip.active).map(({ key, label, active }) => (
             <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: active }}
               onPress={() => openFilter(key)}
               style={[styles.chip, { backgroundColor: active ? '#FFF1ED' : theme.backgroundElement }]}>
@@ -156,16 +154,13 @@ function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => P
             </Pressable>
           ))}
         </ScrollView>}
-        {!!favorites.error && <Pressable onPress={favorites.retry} accessibilityRole="button">
-          <ThemedText type="small" accessibilityLiveRegion="polite" style={styles.accent}>{favorites.error} 다시 확인</ThemedText>
-        </Pressable>}
       </View>
       {failed ? <View style={styles.header}>
         <ThemedText accessibilityRole="alert">탐색 설정을 불러오지 못했어요.</ThemedText>
         <Button title="다시 시도" onPress={() => { setFailed(false); setAttempt((value) => value + 1); }} />
       </View> : applied && options ? (
         <GroupDiscoveryList key={JSON.stringify([name, applied])} token={token} name={name} filter={applied}
-          onExpired={onExpired} favorites={favorites} onChangeFilter={() => openFilter()} />
+          onExpired={onExpired} onChangeFilter={() => openFilter()} />
       ) : <ActivityIndicator accessibilityLabel="탐색 필터 불러오는 중" />}
       {editing && applied && options && <DiscoveryFilterModal section={editing} initial={applied} options={options} busy={saving}
         error={error} onClose={() => setEditing(undefined)} onApply={(filter) => void apply(filter)} />}
@@ -175,7 +170,7 @@ function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => P
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { paddingHorizontal: Spacing.four, paddingTop: Spacing.three, gap: Spacing.two },
+  header: { paddingHorizontal: 14, paddingTop: 6, gap: 8 },
   brand: { alignItems: 'center', justifyContent: 'center', minHeight: 48 },
   logo: { fontSize: 32, lineHeight: 44, fontWeight: '900', letterSpacing: -2 },
   ray: { position: 'absolute', left: '50%', marginLeft: 28, top: 1, height: 9, width: 3.5, borderRadius: 2, backgroundColor: '#FF852C', transform: [{ rotate: '15deg' }] },
@@ -184,9 +179,9 @@ const styles = StyleSheet.create({
   dot: { position: 'absolute', right: 7, top: 7, width: 8, height: 8, borderRadius: 4, backgroundColor: '#FF453A' },
   row: { flexDirection: 'row', gap: 10 },
   search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 13, borderRadius: 15 },
-  input: { flex: 1, minHeight: 46, fontSize: 15, paddingVertical: 8 },
+  input: { flex: 1, minHeight: 42, fontSize: 15, paddingVertical: 8 },
   clear: { fontSize: 22 },
-  filter: { width: 46, minHeight: 46, borderWidth: 1, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  filter: { width: 42, minHeight: 42, borderWidth: 1, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   chips: { gap: 7, paddingVertical: 3 },
   chip: { flexDirection: 'row', gap: 4, alignItems: 'center', paddingHorizontal: 10, borderRadius: 18, minHeight: 36 },
   chipText: { fontSize: 13, fontWeight: '600' },
