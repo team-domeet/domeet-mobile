@@ -132,8 +132,8 @@ function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => P
           <View style={styles.search}>
             <View pointerEvents="none" style={[styles.searchBackground, { backgroundColor: fieldColor }]} />
             <DiscoveryIcon name="search" size={18} color={theme.textSecondary} />
-            <TextInput hitSlop={{ left: 37, right: 10 }} accessibilityLabel="그룹명 전국 검색" autoCapitalize="none" autoCorrect={false}
-              placeholder="그룹 이름을 검색해 보세요" placeholderTextColor={theme.textSecondary} returnKeyType="search" maxLength={100}
+            <TextInput hitSlop={{ left: 37, right: 10 }} accessibilityLabel="그룹명 또는 관심사로 전국 검색" autoCapitalize="none" autoCorrect={false}
+              placeholder="그룹명이나 관심사로 검색해 보세요" placeholderTextColor={theme.textSecondary} returnKeyType="search" maxLength={100}
               style={[styles.input, { color: theme.text }]} value={search} onChangeText={setSearch} />
             {!!search && <Pressable accessibilityRole="button" accessibilityLabel="검색어 지우기" hitSlop={10} onPress={() => setSearch('')}>
               <ThemedText themeColor="textSecondary" style={styles.clear}>×</ThemedText>
