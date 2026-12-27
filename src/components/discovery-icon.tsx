@@ -1,0 +1,18 @@
+import { Image } from 'expo-image';
+
+const icons = {
+  bell: require('@/assets/images/discovery/bell.svg'),
+  search: require('@/assets/images/discovery/search.svg'),
+  filter: require('@/assets/images/discovery/filter.svg'),
+  pin: require('@/assets/images/discovery/pin.svg'),
+  heart: require('@/assets/images/discovery/heart.svg'),
+  chat: require('@/assets/images/discovery/chat.svg'),
+  home: require('@/assets/images/discovery/home.svg'),
+  user: require('@/assets/images/discovery/user.svg'),
+  down: require('@/assets/images/discovery/down.svg'),
+  saved: require('@/assets/images/discovery/saved.svg'),
+};
+
+export function DiscoveryIcon({ name, color, size = 22 }: { name: keyof typeof icons; color: string; size?: number }) {
+  return <Image accessible={false} source={icons[name]} tintColor={color} style={{ width: size, height: size }} />;
+}

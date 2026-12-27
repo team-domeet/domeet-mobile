@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Button, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { interestIcons } from '@/components/interest-grid';
+import { SignupPrimaryButton } from '@/features/auth/signup-primary-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { SignupColors, Spacing } from '@/constants/theme';
@@ -25,7 +27,11 @@ function hasAncestor(code: string, selected: Set<string>, regions: Map<string, D
   return false;
 }
 
-export function DiscoveryFilterModal({ initial, options, busy, error, onClose, onApply }: {
+export const filterTitles = { all: '필터', region: '지역', gender: '성별', age: '평균 나이', interests: '관심사' };
+export type FilterSection = keyof typeof filterTitles;
+
+export function DiscoveryFilterModal({ section, initial, options, busy, error, onClose, onApply }: {
+  section: FilterSection;
   initial: DiscoveryFilter;
   options: DiscoveryOptions;
   busy: boolean;
@@ -43,6 +49,14 @@ export function DiscoveryFilterModal({ initial, options, busy, error, onClose, o
     ? region.name.includes(query.trim()) : region.level === level).slice(0, 80);
   const minAge = draft.minAge ?? 19;
   const maxAge = draft.maxAge ?? 60;
+  function reset() {
+    const cleared = {
+      all: defaultDiscoveryFilter, region: { regionCodes: [] }, gender: { gender: defaultDiscoveryFilter.gender },
+      age: { minAge: null, maxAge: null }, interests: { interestIds: [] },
+    };
+    setQuery('');
+    setDraft({ ...draft, ...cleared[section] });
+  }
   function toggleRegion(code: string) {
     setDraft((current) => {
       const next = new Set(current.regionCodes);
@@ -63,59 +77,66 @@ export function DiscoveryFilterModal({ initial, options, busy, error, onClose, o
       <ThemedView style={styles.screen}>
         <SafeAreaView style={styles.screen}>
           <View style={styles.header}>
-            <ThemedText type="subtitle">필터</ThemedText>
-            <Button title="닫기" disabled={busy} onPress={onClose} />
+            <ThemedText type="subtitle" style={styles.title}>{filterTitles[section]}</ThemedText>
+            <Pressable accessibilityRole="button" disabled={busy} onPress={onClose} style={styles.action}><ThemedText>닫기</ThemedText></Pressable>
           </View>
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-            <ThemedText type="smallBold">지역</ThemedText>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.regionChips}>
-              <Choice label="전체" selected={!selected.size} disabled={busy}
-                onPress={() => setDraft((current) => ({ ...current, regionCodes: [] }))} />
-              {draft.regionCodes.map((code) => (
-                <Choice key={code} label={(regions.get(code)?.name ?? code) + ' ×'} selected disabled={busy}
-                  onPress={() => toggleRegion(code)} />
-              ))}
-            </ScrollView>
-            <View style={styles.chips}>
-              {levels.map((item) => <Choice key={item.value} label={item.label} selected={level === item.value}
-                disabled={busy} onPress={() => { setLevel(item.value); setQuery(''); }} />)}
-            </View>
-            <TextInput accessibilityLabel="지역 검색" placeholder="행정구역 이름 검색" value={query} editable={!busy}
-              onChangeText={setQuery} placeholderTextColor={theme.textSecondary}
-              style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]} />
-            {!visible.length && <ThemedText type="small">검색 결과가 없어요.</ThemedText>}
-            <View style={styles.chips}>
-              {visible.map((region) => {
-                const covered = hasAncestor(region.code, selected, regions);
-                return <Choice key={region.code} label={region.name} selected={selected.has(region.code) || covered}
-                  disabled={busy || covered} onPress={() => toggleRegion(region.code)} />;
-              })}
-            </View>
-            {visible.length === 80 && <ThemedText type="small" themeColor="textSecondary">지역명을 검색하면 더 정확하게 선택할 수 있어요.</ThemedText>}
-            <ThemedText type="smallBold">성별</ThemedText>
-            <View style={styles.chips}>
-              {genders.map((item) => <Choice key={item.value} label={item.label} selected={draft.gender === item.value}
-                disabled={busy} onPress={() => setDraft((current) => ({ ...current, gender: item.value }))} />)}
-            </View>
-            <ThemedText type="smallBold">평균 연령 · {minAge === 19 && maxAge === 60 ? '전체' : minAge + '세 ~ ' + (maxAge === 60 ? '60세 이상' : maxAge + '세')}</ThemedText>
-            <AgeSlider label="최소 연령" value={minAge} low={19} high={maxAge} disabled={busy}
-              onChange={(value) => setDraft((current) => ({ ...current, minAge: value, maxAge }))} />
-            <AgeSlider label="최대 연령" value={maxAge} low={minAge} high={60} disabled={busy}
-              onChange={(value) => setDraft((current) => ({ ...current, minAge, maxAge: value }))} />
-            <ThemedText type="smallBold">관심사</ThemedText>
-            <View style={styles.chips}>
-              {options.interests.map((item) => <Choice key={item.id} label={item.name} selected={draft.interestIds.includes(item.id)}
-                disabled={busy} onPress={() => setDraft((current) => ({
-                  ...current, interestIds: current.interestIds.includes(item.id)
-                    ? current.interestIds.filter((id) => id !== item.id) : [...current.interestIds, item.id],
-                }))} />)}
-            </View>
+            {(section === 'all' || section === 'region') && <>
+              {section === 'all' && <ThemedText type="smallBold">지역</ThemedText>}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.regionChips}>
+                <Choice label="전체" selected={!selected.size} disabled={busy}
+                  onPress={() => setDraft((current) => ({ ...current, regionCodes: [] }))} />
+                {draft.regionCodes.map((code) => (
+                  <Choice key={code} label={(regions.get(code)?.name ?? code) + ' ×'} selected disabled={busy}
+                    onPress={() => toggleRegion(code)} />
+                ))}
+              </ScrollView>
+              <View style={styles.chips}>
+                {levels.map((item) => <Choice key={item.value} label={item.label} selected={level === item.value}
+                  disabled={busy} onPress={() => { setLevel(item.value); setQuery(''); }} />)}
+              </View>
+              <TextInput accessibilityLabel="지역 검색" placeholder="행정구역 이름 검색" value={query} editable={!busy}
+                onChangeText={setQuery} placeholderTextColor={theme.textSecondary}
+                style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]} />
+              {!visible.length && <ThemedText type="small">검색 결과가 없어요.</ThemedText>}
+              <View style={styles.chips}>
+                {visible.map((region) => {
+                  const covered = hasAncestor(region.code, selected, regions);
+                  return <Choice key={region.code} label={region.name} selected={selected.has(region.code) || covered}
+                    disabled={busy || covered} onPress={() => toggleRegion(region.code)} />;
+                })}
+              </View>
+              {visible.length === 80 && <ThemedText type="small" themeColor="textSecondary">지역명을 검색하면 더 정확하게 선택할 수 있어요.</ThemedText>}
+            </>}
+            {(section === 'all' || section === 'gender') && <>
+              {section === 'all' && <ThemedText type="smallBold">성별</ThemedText>}
+              <View style={styles.chips}>
+                {genders.map((item) => <Choice key={item.value} label={item.label} selected={draft.gender === item.value}
+                  disabled={busy} onPress={() => setDraft((current) => ({ ...current, gender: item.value }))} />)}
+              </View>
+            </>}
+            {(section === 'all' || section === 'age') && <>
+              <ThemedText type="smallBold">평균 연령 · {minAge === 19 && maxAge === 60 ? '전체' : minAge + '세 ~ ' + (maxAge === 60 ? '60세 이상' : maxAge + '세')}</ThemedText>
+              <AgeSlider label="최소 연령" value={minAge} low={19} high={maxAge} disabled={busy}
+                onChange={(value) => setDraft((current) => ({ ...current, minAge: value, maxAge }))} />
+              <AgeSlider label="최대 연령" value={maxAge} low={minAge} high={60} disabled={busy}
+                onChange={(value) => setDraft((current) => ({ ...current, minAge, maxAge: value }))} />
+            </>}
+            {(section === 'all' || section === 'interests') && <>
+              {section === 'all' && <ThemedText type="smallBold">관심사</ThemedText>}
+              <View style={styles.chips}>
+                {options.interests.map((item) => <Choice key={item.id} label={(interestIcons.get(item.name) ?? '✨') + ' ' + item.name} selected={draft.interestIds.includes(item.id)}
+                  disabled={busy} onPress={() => setDraft((current) => ({
+                    ...current, interestIds: current.interestIds.includes(item.id)
+                      ? current.interestIds.filter((id) => id !== item.id) : [...current.interestIds, item.id],
+                  }))} />)}
+              </View>
+            </>}
             {!!error && <ThemedText accessibilityRole="alert">{error}</ThemedText>}
           </ScrollView>
           <View style={styles.footer}>
-            <Button title="초기화" disabled={busy} onPress={() => setDraft(defaultDiscoveryFilter)} />
-            {busy && <ActivityIndicator accessibilityLabel="필터 저장 중" />}
-            <Button title="적용하기" disabled={busy} onPress={() => onApply(draft)} />
+            <Pressable accessibilityRole="button" disabled={busy} onPress={reset} style={styles.action}><ThemedText>초기화</ThemedText></Pressable>
+            <SignupPrimaryButton label={busy ? '저장 중…' : '적용하기'} busy={busy} onPress={() => onApply(draft)} style={styles.screen} />
           </View>
         </SafeAreaView>
       </ThemedView>
@@ -166,13 +187,15 @@ function AgeSlider({ label, value, low, high, disabled, onChange }: {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { paddingHorizontal: Spacing.four, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { fontSize: 23, fontWeight: '700' },
+  action: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 },
+  header: { paddingTop: 12, paddingHorizontal: Spacing.four, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   content: { padding: Spacing.four, gap: Spacing.three },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   regionChips: { flexDirection: 'row', gap: Spacing.two },
   chip: { borderRadius: 20, borderWidth: 1, minHeight: 40, paddingHorizontal: 12, justifyContent: 'center' },
   input: { padding: Spacing.three, borderRadius: 10, minHeight: 44 },
-  footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: Spacing.three },
+  footer: { gap: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: Spacing.three },
   ageRow: { gap: 4 },
   trackHit: { height: 44, justifyContent: 'center' },
   track: { height: 5, borderRadius: 3, backgroundColor: '#A0A0A0' },

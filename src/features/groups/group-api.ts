@@ -25,7 +25,10 @@ export type GroupDetail = {
   isFavorite: boolean;
 };
 
-export type GroupCard = Pick<GroupDetail, 'id' | 'name' | 'region' | 'interests' | 'memberCount' | 'profileImageKey'>;
+export type GroupCard = Pick<GroupDetail, 'id' | 'name' | 'region' | 'interests' | 'memberCount' | 'profileImageKey' | 'description'> & {
+  averageAge: number | null;
+  memberProfileImageKeys: string[];
+};
 type GroupPage = { groups: GroupCard[]; nextCursor: string | null };
 
 export type DiscoveryFilter = {
