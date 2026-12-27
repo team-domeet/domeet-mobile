@@ -8,7 +8,7 @@ const icons = {
   heart: require('@/assets/images/discovery/heart.svg'),
   chat: require('@/assets/images/discovery/chat.svg'),
   home: require('@/assets/images/discovery/home.svg'),
-  people: require('@/assets/images/discovery/people.svg'),
+  gender: require('@/assets/images/discovery/gender.svg'),
   user: require('@/assets/images/discovery/user.svg'),
   down: require('@/assets/images/discovery/down.svg'),
   saved: require('@/assets/images/discovery/saved.svg'),

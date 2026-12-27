@@ -32,6 +32,10 @@ function hasAncestor(code: string, selected: Set<string>, regions: Map<string, D
 export const filterTitles = { all: '필터', region: '지역', gender: '성별', age: '평균 나이', interests: '관심사' };
 export type FilterSection = keyof typeof filterTitles;
 
+export function countDiscoveryFilters(filter: DiscoveryFilter) {
+  return Number(filter.gender !== 'ALL') + Number(filter.minAge !== null) + filter.interestIds.length;
+}
+
 export function DiscoveryFilterModal({ section, initial, options, busy, error, onClose, onApply }: {
   section: FilterSection;
   initial: DiscoveryFilter;
@@ -47,20 +51,22 @@ export function DiscoveryFilterModal({ section, initial, options, busy, error, o
   const [level, setLevel] = useState<DiscoveryRegion['level']>('SIDO');
   const theme = useTheme();
   const startY = useRef(0);
-  const count = section === 'region' ? draft.regionCodes.length :
-    Number(draft.gender !== 'ALL') + Number(draft.minAge !== null) + Number(draft.interestIds.length > 0);
+  const filter = draft.minAge === 19 && draft.maxAge === 60
+    ? { ...draft, minAge: null, maxAge: null } : draft;
+  const count = section === 'region' ? draft.regionCodes.length : countDiscoveryFilters(filter);
   const regions = new Map(options.regions.map((region) => [region.code, region]));
   const selected = new Set(draft.regionCodes);
   const visible = options.regions.filter((region) => query.trim()
     ? region.name.includes(query.trim()) : region.level === level).slice(0, 80);
-  const minAge = draft.minAge ?? 19;
-  const maxAge = draft.maxAge ?? 60;
+  const ageEnabled = draft.minAge !== null && draft.maxAge !== null;
+  const [range, setRange] = useState({ minAge: initial.minAge ?? 19, maxAge: initial.maxAge ?? 35 });
   function reset() {
     const cleared = {
       all: { ...defaultDiscoveryFilter, regionCodes: draft.regionCodes }, region: { regionCodes: [] }, gender: { gender: defaultDiscoveryFilter.gender },
       age: { minAge: null, maxAge: null }, interests: { interestIds: [] },
     };
     setQuery('');
+    setRange({ minAge: 19, maxAge: 35 });
     setDraft({ ...draft, ...cleared[section] });
   }
   function toggleRegion(code: string) {
@@ -122,18 +128,30 @@ export function DiscoveryFilterModal({ section, initial, options, busy, error, o
               {visible.length === 80 && <ThemedText type="small" themeColor="textSecondary">지역명을 검색하면 더 정확하게 선택할 수 있어요.</ThemedText>}
             </>}
             {(section === 'all' || section === 'gender') && <>
-              {section === 'all' && <Heading icon="people" title="성별" />}
+              {section === 'all' && <Heading icon="gender" title="성별" />}
               <View style={styles.grid}>
                 {genders.map((item) => <Choice gender key={item.value} label={item.label} selected={draft.gender === item.value}
                   disabled={busy} onPress={() => setDraft((current) => ({ ...current, gender: item.value }))} />)}
               </View>
             </>}
             {(section === 'all' || section === 'age') && <>
-              {section === 'all' && <Heading icon="user" title="평균 연령" />}
-              <AgeRange min={minAge} max={maxAge} disabled={busy} onChange={(low, high) => {
-                const all = low === 19 && high === 60;
-                setDraft(current => ({ ...current, minAge: all ? null : low, maxAge: all ? null : high }));
-              }} />
+              <View style={styles.ageHeader}>
+                <Heading icon="user" title={section === 'age' ? '연령 범위' : '평균 연령'} />
+                <Pressable accessibilityRole="switch" accessibilityLabel="평균 연령 필터" accessibilityState={{ checked: ageEnabled }}
+                  disabled={busy} hitSlop={6} style={styles.toggle}
+                  onPress={() => setDraft(current => ({
+                    ...current, ...(ageEnabled ? { minAge: null, maxAge: null } : range),
+                  }))}>
+                  <ThemedText type="small" themeColor="textSecondary">{ageEnabled ? '직접 설정' : '전체'}</ThemedText>
+                  <View style={[styles.switch, { backgroundColor: ageEnabled ? SignupColors.accent : theme.backgroundSelected }]}>
+                    <View style={[styles.knob, { alignSelf: ageEnabled ? 'flex-end' : 'flex-start' }]} />
+                  </View>
+                </Pressable>
+              </View>
+              {ageEnabled && <AgeRange min={range.minAge} max={range.maxAge} disabled={busy} onChange={(minAge, maxAge) => {
+                setRange({ minAge, maxAge });
+                setDraft(current => ({ ...current, minAge, maxAge }));
+              }} />}
             </>}
             {(section === 'all' || section === 'interests') && <>
               {section === 'all' && <Heading icon="heart" title="관심사" />}
@@ -155,7 +173,7 @@ export function DiscoveryFilterModal({ section, initial, options, busy, error, o
                 <ThemedText themeColor="textSecondary" style={styles.resetText}>초기화</ThemedText>
               </Pressable>
               <SignupPrimaryButton label={busy ? '저장 중…' : count ? '적용하기 (' + count + ')' : '적용하기'}
-                busy={busy} onPress={() => onApply(draft)} style={styles.apply} />
+                busy={busy} onPress={() => onApply(filter)} style={styles.apply} />
             </View>
           </SafeAreaView>
         </ThemedView>
@@ -164,7 +182,7 @@ export function DiscoveryFilterModal({ section, initial, options, busy, error, o
   );
 }
 
-function Heading({ icon, title }: { icon: 'people' | 'user' | 'heart'; title: string }) {
+function Heading({ icon, title }: { icon: 'gender' | 'user' | 'heart'; title: string }) {
   const theme = useTheme();
   return <View style={styles.heading}>
     <DiscoveryIcon name={icon} size={17} color={theme.textSecondary} />
@@ -200,6 +218,10 @@ const styles = StyleSheet.create({
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   cross: { fontSize: 29, lineHeight: 34, fontWeight: '400' },
   content: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 24, gap: 10 },
+  ageHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  toggle: { marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 },
+  switch: { width: 40, padding: 3, borderRadius: 14 },
+  knob: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#fff' },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14 },
   headingText: { fontWeight: '600', fontSize: 16, letterSpacing: -0.45 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '2%', rowGap: 9 },
