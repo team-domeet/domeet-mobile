@@ -8,6 +8,8 @@ const icons = {
   filter: require('@/assets/images/discovery/filter.svg'),
   pin: require('@/assets/images/discovery/pin.svg'),
   heart: require('@/assets/images/discovery/heart.svg'),
+  chatActive: require('@/assets/images/discovery/chat-active.svg'),
+  homeOutline: require('@/assets/images/discovery/home-outline.svg'),
   chat: require('@/assets/images/discovery/chat.svg'),
   home: require('@/assets/images/discovery/home.svg'),
   gender: require('@/assets/images/discovery/gender.svg'),
