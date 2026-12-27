@@ -150,7 +150,7 @@ function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => P
             <Pressable key={key} hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="button" accessibilityState={{ selected: active }}
               onPress={() => openFilter(key)}
               style={[styles.chip, { backgroundColor: active ? '#FFF1ED' : fieldColor }]}>
-              {key === 'region' && <DiscoveryIcon name="pin" size={15} color={active ? SignupColors.accentText : theme.text} />}
+              {key === 'region' && <DiscoveryIcon name="pin" size={15} color={theme.text} />}
               <ThemedText type="small" style={[styles.chipText, active && styles.accent]}>{label}</ThemedText>
               <DiscoveryIcon name="down" size={14} color={active ? SignupColors.accentText : theme.textSecondary} />
             </Pressable>
