@@ -123,96 +123,137 @@ export function RegionPicker({ locating, setLocating, token, onExpired, regions,
     }
   }
 
-  const quick = term ? [] : parent === '11' ? ['11680','11650','11440','11110','11200'] : (rows ?? []).slice(0, 5).map(r => r.code);
-  const columns = term ? 1 : Math.max(1, Math.min(3, Math.floor((width - 32) / (102 * fontScale))));
-  const fill = theme.backgroundElement;
+  const provinces = useMemo(() => {
+    const order = (code: string) => ['11', '41', '28'].indexOf(code) + 1 || 4;
+    return regions.filter(r => r.level === 'SIDO')
+      .sort((a, b) => order(a.code) - order(b.code) || a.code.localeCompare(b.code));
+  }, [regions]);
+  const province = current?.level === 'SIGUNGU' ? current.parentCode : parent;
+  const short = (name: string) => name.split(' ').pop() ?? name;
+  const surface = theme.background === '#ffffff' ? '#F6F7F9' : theme.backgroundElement;
+  const divider = { borderColor: theme.backgroundElement };
+  const columns = term || !parent || width / fontScale < 350 || rows?.some(r => r.name.length > 5) ? 1 : 2;
+  const activeRow = Math.max(0, provinces.findIndex(r => r.code === province) + 1);
+  const title = current ? short(current.name) : '전국';
+  const path = current?.name ?? '전국';
   return <View style={{ flex: 1 }} pointerEvents={locked ? 'none' : 'auto'}>
-    <View style={s.tabs}>
+    <View style={[s.tabs, divider]}>
       {(['list', 'map'] as const).map(icon => {
         const active = map === (icon === 'map');
         return <Pressable key={icon} accessibilityRole="tab" accessibilityState={{ selected: active }}
           onPress={() => { setMap(icon === 'map'); setSearch(false); setQuery(''); }}
-          style={[s.tab, { backgroundColor: fill }, active && s.active]}>
-          <DiscoveryIcon name={icon} size={18} color={active ? SignupColors.accentText : theme.text} />
-          <Text style={[s.label, active && s.orange]}>{icon === 'list' ? '목록 보기' : '지도 보기'}</Text>
+          style={[s.tab, active && { borderBottomColor: theme.text }]}>
+          <DiscoveryIcon name={icon} size={17} color={active ? theme.text : theme.textSecondary} />
+          <Text style={[s.label, { color: active ? theme.text : theme.textSecondary }]}>{icon === 'list' ? '목록 보기' : '지도 보기'}</Text>
         </Pressable>;
       })}
     </View>
-    <View style={{ height: 48 }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips} keyboardShouldPersistTaps="handled">
-        {['', ...new Set([...quick.filter(c => index.has(c)), ...codes])].map(code => {
-          const active = code ? selected.has(code) : !codes.length;
-          const disabled = covered(code, selected);
-          return <Pressable key={code} accessibilityRole="checkbox" accessibilityState={{ checked: active || disabled }}
-            disabled={locked || disabled} onPress={() => toggle(code)}
-            style={[s.chip, { backgroundColor: fill }, (active || disabled) && s.active]}>
-            <Text style={[s.small, (active || disabled) && s.orange]}>{code ? index.get(code)?.name.split(' ').pop() ?? code : '전체'}</Text>
+    <View style={s.bar}>
+      {search ? <>
+        <View style={[s.field, { backgroundColor: surface }]}>
+          <DiscoveryIcon name="search" size={17} color={theme.textSecondary} />
+          <TextInput autoFocus accessibilityLabel="전국 지역 검색" placeholder="시·군·구 또는 동 검색" maxLength={100}
+            placeholderTextColor={theme.textSecondary} value={query} onChangeText={setQuery}
+            style={[s.input, { color: theme.text }]} />
+        </View>
+        <Pressable onPress={() => browse(parent)} hitSlop={8}><Text style={s.label}>취소</Text></Pressable>
+      </> : <>
+        <Pressable style={s.path} hitSlop={6} disabled={!parent} accessibilityLabel={path + ', 상위 지역 보기'}
+          onPress={() => browse(current?.parentCode ?? '')}>
+          {parent !== '' && <Text style={s.back}>‹</Text>}
+          <Text numberOfLines={1} style={s.label}>{path}</Text>
+        </Pressable>
+        <Pressable style={s.search} accessibilityRole="button" hitSlop={8} onPress={() => { setMap(false); setSearch(true); }}>
+          <DiscoveryIcon name="search" size={16} color={theme.textSecondary} />
+          <Text themeColor="textSecondary" style={s.small}>지역 검색</Text>
+        </Pressable>
+      </>}
+    </View>
+    {!!notice && map && <Text style={s.message}>{notice}</Text>}
+    <View style={[s.body, divider]}>
+      {!map && !term && <ScrollView key={province} contentOffset={{ x: 0, y: Math.max(0, activeRow - 3) * 46 }} style={{ width: Math.min(width * 0.29, 135), flexGrow: 0, backgroundColor: surface }}
+        keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        {[null, ...provinces].map(item => {
+          const code = item?.code ?? '';
+          const active = code === province;
+          return <Pressable key={code} accessibilityRole="tab" accessibilityState={{ selected: active }}
+            onPress={() => browse(code)} style={[s.province, active && { backgroundColor: theme.background }]}>
+            <Text style={[s.small, { color: active ? SignupColors.accentText : theme.textSecondary }, active && s.bold]}>
+              {item ? item.name.replace(/(특별자치시|특별자치도|특별시|광역시)$/, '') : '전국'}
+            </Text>
           </Pressable>;
         })}
-        <Pressable style={[s.chip, { backgroundColor: fill }]} onPress={() => { browse(''); setMap(false); }}>
-          <Text style={s.small}>더보기 ›</Text>
-        </Pressable>
-      </ScrollView>
+      </ScrollView>}
+      <View style={{ flex: 1 }}>
+      {error ? <Pressable style={s.center} onPress={() => setRetry(n => n + 1)}>
+        <Text style={s.label}>{error}</Text><Text style={s.orange}>다시 시도</Text>
+      </Pressable> : !rows ? <ActivityIndicator style={s.center} /> : !rows.length ?
+        <Text style={s.message}>일치하는 지역이 없어요.</Text> :
+        map ? <RegionMap position={position} cache={cache} token={token} rows={rows} selected={new Set(rows.filter(r => selected.has(r.code) || covered(r.code, selected)).map(r => r.code))} onToggle={toggle} onExpired={onExpired}
+          locating={locating} onLocate={locate} /> :
+        <FlatList key={columns + ':' + parent + ':' + term} data={rows} numColumns={columns}
+          keyboardShouldPersistTaps="handled" contentContainerStyle={s.grid} keyExtractor={item => item.code}
+          ListHeaderComponent={term ? undefined : <Pressable style={[s.all, divider]} accessibilityRole="checkbox"
+            accessibilityState={{ checked: parent ? selected.has(parent) || covered(parent, selected) : !codes.length }}
+            disabled={covered(parent, selected)} onPress={() => toggle(parent)}>
+            <Text style={s.label}>{title} 전체</Text>
+            {(parent ? selected.has(parent) || covered(parent, selected) : !codes.length) && <Text style={s.orange}>✓</Text>}
+          </Pressable>}
+          renderItem={({ item }) => {
+            const disabled = covered(item.code, selected);
+            const checked = selected.has(item.code) || disabled;
+            const more = item.level !== 'EUPMYEONDONG';
+            return <View style={[s.cell, { width: `${100 / columns}%` }]}>
+              <Pressable style={[s.choice, checked && !disabled && s.checked]} accessibilityRole="checkbox" accessibilityState={{ checked, disabled }}
+                disabled={locked || disabled} onPress={() => toggle(item.code)}>
+                <Text style={[s.small, checked && !disabled && s.orange, disabled && { color: theme.textSecondary }]}>{term ? item.fullName : item.name}</Text>
+                {checked && !disabled && (columns === 1 || item.name.length < 5) && <Text style={s.orange}>✓</Text>}
+              </Pressable>
+              {more && <Pressable accessibilityRole="button" accessibilityLabel={item.name + ' 하위 지역 보기'}
+                style={s.arrow} onPress={() => browse(item.code)}><Text themeColor="textSecondary" style={s.chevron}>›</Text></Pressable>}
+            </View>;
+          }} />}
+      </View>
     </View>
-    {search ? <View style={s.bar}>
-      <TextInput autoFocus accessibilityLabel="전국 지역 검색" placeholder="시·군·구 또는 동 검색" maxLength={100}
-        placeholderTextColor={theme.textSecondary} value={query} onChangeText={setQuery}
-        style={[s.input, { backgroundColor: fill, color: theme.text }]} />
-      <Pressable onPress={() => browse(parent)} hitSlop={8}><Text style={s.label}>취소</Text></Pressable>
-    </View> : <View style={s.bar}>
-      <Pressable hitSlop={8} disabled={!parent} onPress={() => browse(current?.parentCode ?? '')}>
-        <Text style={s.label}>{current ? '‹  ' + current.name.split(' ').pop() : '전국'}</Text>
-      </Pressable>
-      <Pressable accessibilityLabel="지역 검색" hitSlop={10} onPress={() => { setMap(false); setSearch(true); }}>
-        <DiscoveryIcon name="search" size={19} color={theme.textSecondary} />
-      </Pressable>
+    {codes.length > 0 && <View style={[s.tray, divider]}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips} keyboardShouldPersistTaps="handled">
+        {codes.map(code => {
+          const name = index.get(code)?.name ?? code;
+          return <Pressable key={code} accessibilityRole="button" accessibilityLabel={name + ' 해제'}
+            onPress={() => toggle(code)} style={s.chip}>
+            <Text style={[s.small, s.orange]}>{name}</Text><Text style={s.orange}>×</Text>
+          </Pressable>;
+        })}
+      </ScrollView>
     </View>}
-    {!!notice && <Text style={s.message}>{notice}</Text>}
-    {error ? <Pressable style={s.center} onPress={() => setRetry(n => n + 1)}>
-      <Text style={s.label}>{error}</Text><Text style={s.orange}>다시 시도</Text>
-    </Pressable> : !rows ? <ActivityIndicator style={s.center} /> : !rows.length ?
-      <Text style={s.message}>일치하는 지역이 없어요.</Text> :
-      map ? <RegionMap position={position} cache={cache} token={token} rows={rows} selected={new Set(rows.filter(r => selected.has(r.code) || covered(r.code, selected)).map(r => r.code))} onToggle={toggle} onExpired={onExpired}
-        locating={locating} onLocate={locate} /> :
-      <FlatList key={columns + parent + term} data={term ? rows : [null, ...rows]} numColumns={columns}
-        keyboardShouldPersistTaps="handled" contentContainerStyle={s.grid} keyExtractor={item => item?.code ?? 'all'}
-        renderItem={({ item }) => {
-          const code = item?.code ?? '';
-          const disabled = covered(code, selected);
-          const checked = code ? selected.has(code) || disabled : !codes.length;
-          const more = item && item.level !== 'EUPMYEONDONG';
-          return <View style={[s.cell, { width: `${100 / columns}%` }, checked && s.checked]}>
-            <Pressable style={s.choice} accessibilityRole="checkbox" accessibilityState={{ checked, disabled }}
-              disabled={locked || disabled} onPress={() => toggle(code)}>
-              <View style={[s.box, checked && s.filled]}>{checked && <Text style={s.tick}>✓</Text>}</View>
-              <Text style={[s.small, checked && s.orange]}>{item ? term ? item.fullName : item.name : '전체'}</Text>
-            </Pressable>
-            {more && <Pressable accessibilityRole="button" accessibilityLabel={item.name + ' 하위 지역 보기'}
-              style={s.arrow} onPress={() => browse(code)}><Text themeColor="textSecondary">›</Text></Pressable>}
-          </View>;
-        }} />}
   </View>;
 }
 
 const s = StyleSheet.create({
-  tabs: { marginHorizontal: 18, flexDirection: 'row', gap: 8, marginTop: 8, marginBottom: 6 },
-  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: 'transparent' },
-  chips: { paddingHorizontal: 18, gap: 6, alignItems: 'center' },
-  chip: { paddingHorizontal: 12, minHeight: 34, justifyContent: 'center', borderRadius: 20, borderWidth: 1, borderColor: 'transparent' },
-  active: { borderColor: SignupColors.accent, backgroundColor: '#FFEEE9' },
-  label: { fontSize: 15, lineHeight: 22, fontWeight: '600', letterSpacing: -0.4 },
-  small: { flexShrink: 1, fontSize: 14, lineHeight: 20, fontWeight: '500', letterSpacing: -0.5 },
-  orange: { color: SignupColors.accentText, fontWeight: '600' },
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 21, minHeight: 42, gap: 12, marginBottom: 4 },
-  input: { flex: 1, borderRadius: 12, paddingHorizontal: 12, height: 40 },
-  grid: { paddingHorizontal: 14, paddingBottom: 12 },
-  cell: { flexDirection: 'row', alignItems: 'center', borderRadius: 10 },
+  tabs: { paddingHorizontal: 20, flexDirection: 'row', borderBottomWidth: 1 },
+  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 46, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  label: { flexShrink: 1, fontSize: 15, lineHeight: 22, fontWeight: '600', letterSpacing: -0.4 },
+  small: { flexShrink: 1, fontSize: 14, lineHeight: 21, fontWeight: '500', letterSpacing: -0.4 },
+  bold: { fontWeight: '700' },
+  orange: { color: SignupColors.accentText, fontWeight: '600', fontSize: 14 },
+  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 20, minHeight: 54, gap: 12 },
+  path: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  back: { fontSize: 24, lineHeight: 27, marginBottom: 3 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  field: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: 12, paddingHorizontal: 12 },
+  input: { flex: 1, height: 40, paddingVertical: 0 },
+  body: { flex: 1, flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
+  province: { minHeight: 46, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+  grid: { paddingHorizontal: 10, paddingBottom: 12 },
+  all: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 46, paddingHorizontal: 10, borderBottomWidth: StyleSheet.hairlineWidth, marginBottom: 4 },
+  cell: { flexDirection: 'row', alignItems: 'center', minHeight: 46 },
   checked: { backgroundColor: '#FFF0EB' },
-  choice: { flex: 1, flexDirection: 'row', minHeight: 44, alignItems: 'center', paddingLeft: 6, gap: 6 },
-  arrow: { width: 26, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  box: { width: 17, height: 17, borderRadius: 5, borderWidth: 1.4, borderColor: '#C3C9D2', alignItems: 'center', justifyContent: 'center' },
-  filled: { backgroundColor: SignupColors.accent, borderColor: SignupColors.accent },
-  tick: { fontSize: 12, lineHeight: 15, color: 'white', fontWeight: '700' },
+  choice: { flex: 1, flexDirection: 'row', minHeight: 40, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 7, borderRadius: 10 },
+  arrow: { width: 34, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  chevron: { fontSize: 19, opacity: 0.6, marginBottom: 3 },
+  tray: { borderTopWidth: StyleSheet.hairlineWidth, minHeight: 54, maxHeight: 70 },
+  chips: { paddingHorizontal: 18, gap: 8, alignItems: 'center', paddingVertical: 9 },
+  chip: { paddingHorizontal: 12, minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 18, backgroundColor: '#FFF0EB' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  message: { fontSize: 13, textAlign: 'center', paddingVertical: 6 },
+  message: { fontSize: 13, textAlign: 'center', paddingBottom: 8 },
 });
