@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DiscoveryIcon } from '@/components/discovery-icon';
@@ -59,6 +59,7 @@ export function DiscoveryFilterModal({ section, initial, options, busy, error, o
   const visible = options.regions.filter((region) => query.trim()
     ? region.name.includes(query.trim()) : region.level === level).slice(0, 80);
   const ageEnabled = draft.minAge !== null && draft.maxAge !== null;
+  const [invalidAge, setInvalidAge] = useState(false);
   const [range, setRange] = useState({ minAge: initial.minAge ?? 19, maxAge: initial.maxAge ?? 35 });
   function reset() {
     const cleared = {
@@ -66,6 +67,7 @@ export function DiscoveryFilterModal({ section, initial, options, busy, error, o
       age: { minAge: null, maxAge: null }, interests: { interestIds: [] },
     };
     setQuery('');
+    setInvalidAge(false);
     setRange({ minAge: 19, maxAge: 35 });
     setDraft({ ...draft, ...cleared[section] });
   }
@@ -86,7 +88,7 @@ export function DiscoveryFilterModal({ section, initial, options, busy, error, o
 
   return (
     <Modal transparent animationType="fade" onRequestClose={() => { if (!busy) onClose(); }}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.backdrop}>
         <Pressable accessibilityLabel="필터 닫기" accessibilityRole="button" disabled={busy} style={StyleSheet.absoluteFill} onPress={onClose} />
         <ThemedView style={styles.sheet}>
           <View style={styles.handleArea} onStartShouldSetResponder={() => !busy}
@@ -139,16 +141,17 @@ export function DiscoveryFilterModal({ section, initial, options, busy, error, o
                 <Heading icon="user" title={section === 'age' ? '연령 범위' : '평균 연령'} />
                 <Pressable accessibilityRole="switch" accessibilityLabel="평균 연령 필터" accessibilityState={{ checked: ageEnabled }}
                   disabled={busy} hitSlop={6} style={styles.toggle}
-                  onPress={() => setDraft(current => ({
-                    ...current, ...(ageEnabled ? { minAge: null, maxAge: null } : range),
-                  }))}>
+                  onPress={() => {
+                    setInvalidAge(false);
+                    setDraft(current => ({ ...current, ...(ageEnabled ? { minAge: null, maxAge: null } : range) }));
+                  }}>
                   <ThemedText type="small" themeColor="textSecondary">{ageEnabled ? '직접 설정' : '전체'}</ThemedText>
                   <View style={[styles.switch, { backgroundColor: ageEnabled ? SignupColors.accent : theme.backgroundSelected }]}>
                     <View style={[styles.knob, { alignSelf: ageEnabled ? 'flex-end' : 'flex-start' }]} />
                   </View>
                 </Pressable>
               </View>
-              {ageEnabled && <AgeRange min={range.minAge} max={range.maxAge} disabled={busy} onChange={(minAge, maxAge) => {
+              {ageEnabled && <AgeRange onInvalid={setInvalidAge} min={range.minAge} max={range.maxAge} disabled={busy} onChange={(minAge, maxAge) => {
                 setRange({ minAge, maxAge });
                 setDraft(current => ({ ...current, minAge, maxAge }));
               }} />}
@@ -173,11 +176,11 @@ export function DiscoveryFilterModal({ section, initial, options, busy, error, o
                 <ThemedText themeColor="textSecondary" style={styles.resetText}>초기화</ThemedText>
               </Pressable>
               <SignupPrimaryButton label={busy ? '저장 중…' : count ? '적용하기 (' + count + ')' : '적용하기'}
-                busy={busy} onPress={() => onApply(filter)} style={styles.apply} />
+                busy={busy} disabled={invalidAge} onPress={() => onApply(filter)} style={styles.apply} />
             </View>
           </SafeAreaView>
         </ThemedView>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
