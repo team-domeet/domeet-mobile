@@ -1,6 +1,8 @@
 import { Image } from 'expo-image';
 
 const icons = {
+  map: require('@/assets/images/discovery/map.svg'),
+  list: require('@/assets/images/discovery/list.svg'),
   bell: require('@/assets/images/discovery/bell.svg'),
   search: require('@/assets/images/discovery/search.svg'),
   filter: require('@/assets/images/discovery/filter.svg'),

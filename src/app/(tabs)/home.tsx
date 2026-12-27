@@ -164,7 +164,7 @@ function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => P
         <GroupDiscoveryList key={JSON.stringify([name, applied])} token={token} name={name} filter={applied}
           onExpired={onExpired} onChangeFilter={() => openFilter()} />
       ) : <ActivityIndicator accessibilityLabel="탐색 필터 불러오는 중" />}
-      {editing && applied && options && <DiscoveryFilterModal section={editing} initial={applied} options={options} busy={saving}
+      {editing && applied && options && <DiscoveryFilterModal token={token} onExpired={onExpired} section={editing} initial={applied} options={options} busy={saving}
         error={error} onClose={() => setEditing(undefined)} onApply={(filter) => void apply(filter)} />}
     </>
   );
