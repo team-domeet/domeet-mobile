@@ -173,7 +173,7 @@ function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => P
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   header: { paddingHorizontal: 14, paddingTop: 4, gap: 4 },
-  brand: { alignItems: 'center', justifyContent: 'center', minHeight: 48 },
+  brand: { alignItems: 'center', justifyContent: 'center', minHeight: 48, marginBottom: 6 },
   bell: { position: 'absolute', right: -6, marginTop: 7, width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
   dot: { position: 'absolute', right: 7, top: 7, width: 8, height: 8, borderRadius: 4, backgroundColor: '#FF453A' },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center' },
