@@ -20,11 +20,14 @@ type Props = {
   onChange?: () => void;
 };
 
-export function InterestGrid({ interests, interestIds, setInterestIds, busy, onChange }: Props) {
+export function useInterestColumnStyle() {
   const { width, fontScale } = useWindowDimensions();
   const gridWidth = (Math.min(width, 480) - 40) / fontScale;
-  const chipSize = gridWidth >= 330 ? styles.fourColumns : gridWidth >= 246 ? styles.threeColumns : styles.twoColumns;
+  return gridWidth >= 330 ? styles.fourColumns : gridWidth >= 246 ? styles.threeColumns : styles.twoColumns;
+}
 
+export function InterestGrid({ interests, interestIds, setInterestIds, busy, onChange }: Props) {
+  const chipSize = useInterestColumnStyle();
   return (
     <View style={styles.interestOptions}>
       {interests.map(({ value, label }) => {

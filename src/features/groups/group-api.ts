@@ -25,7 +25,10 @@ export type GroupDetail = {
   isFavorite: boolean;
 };
 
-export type GroupCard = Pick<GroupDetail, 'id' | 'name' | 'region' | 'interests' | 'memberCount' | 'profileImageKey'>;
+export type GroupCard = Pick<GroupDetail, 'id' | 'name' | 'region' | 'interests' | 'memberCount' | 'profileImageKey' | 'description'> & {
+  averageAge: number | null;
+  memberProfileImageKeys: string[];
+};
 type GroupPage = { groups: GroupCard[]; nextCursor: string | null };
 
 export type DiscoveryFilter = {
@@ -64,7 +67,7 @@ export class GroupRequestError extends Error {
 }
 
 async function request(token: string, path: string, signal: AbortSignal,
-  method: 'GET' | 'PUT' | 'DELETE' | 'POST' = 'GET', body?: { groupId: number } | DiscoveryFilter | GroupDraft | FormData,
+  method: 'GET' | 'PUT' | 'DELETE' | 'POST' = 'GET', body?: { longitude: number; latitude: number } | { groupId: number } | DiscoveryFilter | GroupDraft | FormData,
   requestKey?: string) {
   const url = getApiEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, path);
   if (!url) throw new Error('Missing group endpoint');
@@ -148,4 +151,27 @@ export async function listFavoriteGroups(token: string, cursor: string | null, s
 
 export async function setGroupFavorite(token: string, groupId: number, favorite: boolean, signal: AbortSignal) {
   await request(token, `users/me/favorite-groups/${groupId}`, signal, favorite ? 'PUT' : 'DELETE');
+}
+
+export type MapRegion = DiscoveryRegion & {
+  fullName: string; longitude: number; latitude: number; version: string;
+};
+type Ring = [number, number][];
+export type Boundary = {
+  id: string;
+  properties: { attribution: string; version: string };
+  geometry: { type: 'Polygon'; coordinates: Ring[] } | { type: 'MultiPolygon'; coordinates: Ring[][] };
+};
+
+export async function listRegions(token: string, parent: string, query: string, signal: AbortSignal): Promise<MapRegion[]> {
+  const params = query ? '?q=' + encodeURIComponent(query) : parent ? '?parentCode=' + encodeURIComponent(parent) : '';
+  return (await (await request(token, 'regions' + params, signal)).json()).regions;
+}
+
+export async function getBoundary(token: string, code: string, signal: AbortSignal): Promise<Boundary> {
+  return (await request(token, 'regions/' + encodeURIComponent(code) + '/boundary', signal)).json();
+}
+
+export async function resolveRegion(token: string, longitude: number, latitude: number, signal: AbortSignal): Promise<MapRegion> {
+  return (await request(token, 'regions/resolve', signal, 'POST', { longitude, latitude })).json();
 }

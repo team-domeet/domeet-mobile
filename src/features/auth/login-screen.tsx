@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DomeetWordmark } from '@/components/domeet-wordmark';
+
 import type { GoogleLoginFeedback, GoogleLoginSuccess } from './google-login-api';
 import { signInWithGoogle } from './google-sign-in';
 import { signInWithKakao } from './kakao-sign-in';
@@ -163,11 +165,7 @@ export function LoginScreen() {
       <StatusBar style="dark" />
       <ScrollView contentContainerStyle={styles.content} alwaysBounceVertical={false}>
         <View style={styles.intro}>
-          <View style={styles.wordmark}>
-            <Text accessibilityRole="header" style={styles.logo}>두밋</Text>
-            <View style={[styles.accent, styles.accentUp]} />
-            <View style={[styles.accent, styles.accentRight]} />
-          </View>
+          <DomeetWordmark />
           <Text style={styles.headline}>새로운 친구를 만나요</Text>
           <Text style={styles.subtitle}>친구들과 함께 다른 모임을 만나요</Text>
         </View>
@@ -274,12 +272,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#FFFFFF' },
   content: { flexGrow: 1, alignItems: 'center', paddingHorizontal: 24, paddingTop: 24, paddingBottom: 20 },
   intro: { flexGrow: 1, width: '100%', maxWidth: 400, alignItems: 'center', justifyContent: 'center', paddingTop: 56, paddingBottom: 28 },
-  wordmark: { position: 'relative', marginBottom: 12, paddingTop: 14 },
-  logo: { color: '#080808', fontSize: 60, fontWeight: '900', letterSpacing: -3 },
-  accent: { position: 'absolute', width: 21, height: 7, borderRadius: 4, backgroundColor: '#FF6100' },
-  accentUp: { right: -12, top: 11, transform: [{ rotate: '-72deg' }] },
-  accentRight: { right: -34, top: 24, transform: [{ rotate: '-26deg' }] },
-  headline: { color: '#151B28', textAlign: 'center', fontSize: 23, fontWeight: '700' },
+  headline: { marginTop: 12, color: '#151B28', textAlign: 'center', fontSize: 23, fontWeight: '700' },
   subtitle: { maxWidth: 245, marginTop: 8, color: '#525D6D', textAlign: 'center', fontSize: 15, lineHeight: 22 },
   actions: { width: '100%', maxWidth: 400, gap: 10 },
   providerList: { gap: 8 },

@@ -1,12 +1,13 @@
 import { Redirect, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Button, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Button, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DiscoveryIcon } from '@/components/discovery-icon';
 import { interestIcons } from '@/components/interest-grid';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { SignupColors, Spacing } from '@/constants/theme';
 import { useMemberSession } from '@/features/auth/member-session';
 import { getGroupDetail, getMyGroups, GroupRequestError, setGroupFavorite } from '@/features/groups/group-api';
 import { InviteFriends } from '@/features/groups/invite-friends';
@@ -89,7 +90,8 @@ function GroupDetails({ token, groupId, refreshSession }: {
         </>
       )}
       <PublicGroupProfiles token={token} groupId={groupId} refreshSession={refreshSession} />
-      <Button title={group.isFavorite ? '관심 해제' : '관심 등록'} disabled={saving}
+      <Pressable accessibilityRole="button" accessibilityState={{ selected: group.isFavorite, disabled: saving }}
+        style={styles.favorite} disabled={saving}
         onPress={() => {
           setFavoriteError('');
           void update(async (signal) => {
@@ -99,7 +101,10 @@ function GroupDetails({ token, groupId, refreshSession }: {
               throw cause;
             }
           });
-        }} />
+        }}>
+        <DiscoveryIcon name={group.isFavorite ? 'saved' : 'heart'} color={group.isFavorite ? SignupColors.accent : '#242833'} />
+        <ThemedText style={{ color: '#242833', fontWeight: '600' }}>{group.isFavorite ? '관심 해제' : '관심 등록'}</ThemedText>
+      </Pressable>
       {actionError && <ThemedText accessibilityRole="alert">{favoriteError || '관심 상태를 변경하지 못했어요.'}</ThemedText>}
       <MatchRequestAction token={token} groupId={groupId} refreshSession={refreshSession} />
       <GroupReportAction token={token} groupId={groupId} refreshSession={refreshSession} />
@@ -108,6 +113,7 @@ function GroupDetails({ token, groupId, refreshSession }: {
 }
 
 const styles = StyleSheet.create({
+  favorite: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#F5F6F8', borderRadius: 14 },
   screen: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   cover: { width: 80, aspectRatio: 1, borderRadius: 40 },

@@ -1,13 +1,13 @@
-import { Link, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Button, FlatList, Pressable, StyleSheet } from 'react-native';
+import { ActivityIndicator, Button, FlatList, StyleSheet } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 
 import { GroupRequestError, listGroups, type GroupCard, type DiscoveryFilter } from './group-api';
-import { GroupPhoto } from './group-photo';
+import { DiscoveryCard } from './discovery-card';
 
 type DiscoveryState = {
   groups: GroupCard[];
@@ -115,20 +115,8 @@ export function GroupDiscoveryList({ token, name, filter, onExpired, onChangeFil
             </>
           ) : undefined
       }
-      renderItem={({ item }) => (
-        <Link href={{ pathname: '/groups/[id]', params: { id: String(item.id) } }} asChild>
-          <Pressable style={styles.column} accessibilityRole="link">
-            <ThemedView type="backgroundElement" style={styles.card}>
-              <GroupPhoto groupId={item.id} photoKey={item.profileImageKey} name={item.name} token={token} />
-              <ThemedText type="smallBold" numberOfLines={2}>{item.name}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">{item.region.name} · {item.memberCount}명</ThemedText>
-              {item.interests.length > 0 && (
-                <ThemedText type="small" numberOfLines={2}>{item.interests.map(({ name }) => name).join(' · ')}</ThemedText>
-              )}
-            </ThemedView>
-          </Pressable>
-        </Link>
-      )}
+      keyboardShouldPersistTaps="handled"
+      renderItem={({ item }) => <DiscoveryCard group={item} token={token} />}
     />
   );
 }
@@ -143,9 +131,8 @@ function GroupCardSkeleton() {
 }
 
 const styles = StyleSheet.create({
-  content: { flexGrow: 1, gap: Spacing.three, padding: Spacing.four, paddingBottom: BottomTabInset + Spacing.four },
+  content: { flexGrow: 1, gap: 10, padding: 14, paddingTop: 10, paddingBottom: BottomTabInset + 56 },
   row: { gap: Spacing.two },
   column: { flex: 1, maxWidth: '50%' },
-  card: { flex: 1, padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.one },
-  skeleton: { height: 110, borderRadius: Spacing.three },
+  skeleton: { height: 190, borderRadius: Spacing.three },
 });

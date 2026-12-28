@@ -59,6 +59,11 @@ async function request(token: string, path: string, method: 'GET' | 'PUT', signa
   }
 }
 
+export async function hasUnreadNotifications(token: string, signal: AbortSignal): Promise<boolean> {
+  const result = await request(token, 'notifications/unread-status', 'GET', signal);
+  return result.hasUnread === true;
+}
+
 export async function getPushPreference(token: string, roomId: number | undefined, signal: AbortSignal): Promise<boolean> {
   if (roomId === undefined) {
     const result: { pushEnabled: boolean } = await request(token, 'notifications/push-settings', 'GET', signal);
