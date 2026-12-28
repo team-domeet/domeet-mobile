@@ -9,7 +9,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useMemberSession } from '@/features/auth/member-session';
 import { getGroupDetail, getMyGroups, GroupRequestError, setGroupFavorite } from '@/features/groups/group-api';
-import { InviteFriends } from '@/features/groups/invite-friends';
+import { GroupManagementPanel } from '@/features/groups/group-management-panel';
 import { GroupPhoto } from '@/features/groups/group-photo';
 import { useGroupResource } from '@/features/groups/use-group-resource';
 import { MatchRequestAction } from '@/features/matching/match-request-action';
@@ -96,7 +96,8 @@ function GroupDetails({ age, token, groupId, refreshSession }: {
           });
         }}>
         <PublicGroupProfiles count={group.memberCount} token={token} groupId={groupId} refreshSession={refreshSession} />
-        {membership && <InviteFriends groupId={groupId} token={token} full={membership.memberCount >= 6} refreshSession={refreshSession} />}
+        {membership && <GroupManagementPanel groupId={groupId} token={token} refreshSession={refreshSession}
+          onChanged={() => { mine.reload(); reload(); }} />}
         {mine.state.status === 'failed' && <Button title="내 그룹 다시 확인" onPress={mine.reload} />}
       </DetailView>
     </>

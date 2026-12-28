@@ -1,8 +1,8 @@
 import { randomUUID } from 'expo-crypto';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { Redirect, Stack, usePreventRemove } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { router, useLocalSearchParams, Redirect, Stack, usePreventRemove } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Button, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -12,16 +12,21 @@ import { SignupPrimaryButton } from '@/features/auth/signup-primary-button';
 import { SignupRegionSheet } from '@/features/auth/signup-region-sheet';
 import { useMemberSession } from '@/features/auth/member-session';
 import { useProfileOptions } from '@/features/auth/signup-options';
-import { createGroup, GroupRequestError, uploadGroupPhoto, type GroupDraft } from '@/features/groups/group-api';
+import { GroupPhoto } from '@/features/groups/group-photo';
+import { useGroupResource } from '@/features/groups/use-group-resource';
+import { getGroupDetail, getGroupManagement, updateGroup, type GroupDetail, createGroup, GroupRequestError, uploadGroupPhoto, type GroupDraft } from '@/features/groups/group-api';
 import { prepareProfilePhoto } from '@/features/profile/profile-photo-selection';
 
 export default function CreateGroupRoute() {
+  const { editGroupId } = useLocalSearchParams<{ editGroupId?: string }>();
   const { session, refreshSession, refreshStatus } = useMemberSession();
   if (session?.type !== 'authenticated' && refreshStatus === 'idle') return <Redirect href="/" />;
   return <View style={styles.screen}>
     <Stack.Screen options={{ title: '', headerShown: true, headerShadowVisible: false, headerTintColor: colors.text, headerStyle: { backgroundColor: colors.background } }} />
     <SafeAreaView style={styles.screen} edges={['bottom']}>
-      {session?.type === 'authenticated' ? <CreateGroupForm token={session.accessToken} onExpired={refreshSession} />
+      {session?.type === 'authenticated' ? (editGroupId === undefined
+          ? <CreateGroupForm token={session.accessToken} onExpired={refreshSession} />
+          : <EditGroup token={session.accessToken} id={Number(editGroupId)} onExpired={refreshSession} />)
         : refreshStatus === 'failed' ? <Button title="로그인 상태 다시 확인" onPress={() => void refreshSession()} />
           : <ActivityIndicator accessibilityLabel="로그인 상태 확인 중" />}
     </SafeAreaView>
@@ -29,6 +34,8 @@ export default function CreateGroupRoute() {
 }
 
 const errors: Record<string, string> = {
+  GROUP_UPDATE_FORBIDDEN: '그룹장 권한이 변경됐어요. 그룹 상세에서 권한을 확인해 주세요.',
+  GROUP_NOT_FOUND: '더 이상 수정할 수 없는 그룹이에요.',
   GROUP_MEMBERSHIP_LIMIT_EXCEEDED: '소속 그룹은 최대 5개까지 가능해요.',
   GROUP_LEADERSHIP_LIMIT_EXCEEDED: '그룹장인 그룹은 최대 3개까지 가능해요.',
   GROUP_CREATION_FORBIDDEN: '회원 프로필을 먼저 완료해 주세요.',
@@ -41,13 +48,32 @@ const errors: Record<string, string> = {
   GROUP_CREATION_REQUEST_CONFLICT: '생성 요청이 충돌했어요. 내 그룹 목록을 먼저 확인해 주세요.',
 };
 
-function CreateGroupForm({ token, onExpired }: { token: string; onExpired: () => Promise<void> }) {
+type FormProps = { token: string; onExpired: () => Promise<void> };
+
+function EditGroup({ token, id, onExpired }: FormProps & { id: number }) {
+  const load = useCallback(async (signal: AbortSignal) => {
+    if (!Number.isSafeInteger(id) || id < 1) throw new GroupRequestError(404);
+    const rights = await getGroupManagement(token, id, signal);
+    if (!rights.canManage) throw new GroupRequestError(403);
+    return getGroupDetail(token, id, signal);
+  }, [token, id]);
+  const { state, reload } = useGroupResource(load, onExpired);
+  if (state.status === 'loading') return <ActivityIndicator accessibilityLabel="그룹 정보 불러오는 중" />;
+  if (state.status !== 'ready') return <View style={styles.content}>
+    <Text style={styles.error}>{state.status === 'unavailable' ? '그룹을 수정할 권한이 없어요.' : '그룹 정보를 불러오지 못했어요.'}</Text>
+    <Button title="다시 확인" onPress={reload} />
+  </View>;
+  return <CreateGroupForm key={id} initial={state.data} token={token} onExpired={onExpired} />;
+}
+
+function CreateGroupForm({ token, onExpired, initial }: FormProps & { initial?: GroupDetail }) {
+  const [existingPhoto, setExistingPhoto] = useState(initial?.profileImageKey);
   const { options, loading, retry } = useProfileOptions(true);
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [regionCode, setRegionCode] = useState('');
+  const [name, setName] = useState(initial?.name ?? '');
+  const [description, setDescription] = useState(initial?.description ?? '');
+  const [regionCode, setRegionCode] = useState(initial?.region.code ?? '');
   const [choosingRegion, setChoosingRegion] = useState(false);
-  const [interestIds, setInterestIds] = useState<number[]>([]);
+  const [interestIds, setInterestIds] = useState<number[]>(initial?.interests.map(item => item.id) ?? []);
   const [photo, setPhoto] = useState<Awaited<ReturnType<typeof prepareProfilePhoto>>>();
   const uploaded = useRef<string | undefined>(undefined);
   const pending = useRef<{ key: string; draft: GroupDraft } | null>(null);
@@ -106,9 +132,14 @@ function CreateGroupForm({ token, onExpired }: { token: string; onExpired: () =>
           uploaded.current = result.profileImageKey;
         }
         pending.current = { key: randomUUID(), draft: {
-          name: name.trim(), description: description.trim() || null, profileImageKey: uploaded.current ?? null,
+          name: name.trim(), description: description.trim() || null, profileImageKey: uploaded.current ?? existingPhoto ?? null,
           regionCode, interestIds: [...interestIds],
         }};
+      }
+      if (initial) {
+        await updateGroup(token, initial.id, pending.current.draft, controller.signal);
+        if (request.current === controller) setCreatedId(initial.id);
+        return;
       }
       creating = true;
       const saved = await createGroup(token, pending.current.key, pending.current.draft, controller.signal);
@@ -119,7 +150,10 @@ function CreateGroupForm({ token, onExpired }: { token: string; onExpired: () =>
     } catch (cause) {
       if (request.current !== controller) return;
       const definitive = cause instanceof GroupRequestError && cause.status >= 400 && cause.status < 500 && cause.status !== 401;
-      if (creating && !definitive) {
+      if (initial && !definitive) {
+        pending.current = null;
+        setMessage('저장 결과를 확인할 수 없어요. 그룹 상세에서 변경 사항을 확인해 주세요.');
+      } else if (creating && !definitive) {
         setUncertain(true);
         setMessage('생성 결과를 확인하지 못했어요. 같은 요청으로 다시 확인하거나 내 그룹 목록을 확인해 주세요.');
       } else {
@@ -127,7 +161,7 @@ function CreateGroupForm({ token, onExpired }: { token: string; onExpired: () =>
         setUncertain(false);
         if (cause instanceof GroupRequestError && cause.code === 'INVALID_GROUP_PHOTO') uploaded.current = undefined;
         const detail = cause instanceof GroupRequestError ? errors[cause.code ?? ''] : undefined;
-        setMessage(detail ?? (creating ? '그룹을 만들지 못했어요. 입력 항목을 확인해 주세요.' : '사진을 업로드하지 못했어요. 다시 시도해 주세요.'));
+        setMessage(detail ?? (initial ? '수정 권한과 입력 내용을 다시 확인해 주세요.' : creating ? '그룹을 만들지 못했어요. 입력 항목을 확인해 주세요.' : '사진을 업로드하지 못했어요. 다시 시도해 주세요.'));
       }
       if (cause instanceof GroupRequestError && cause.status === 401) void onExpired();
     } finally {
@@ -136,22 +170,32 @@ function CreateGroupForm({ token, onExpired }: { token: string; onExpired: () =>
     }
   }
 
-  if (createdId !== undefined) return <Redirect href={{ pathname: '/groups/[id]', params: { id: String(createdId) } }} />;
+  useEffect(() => {
+    if (initial && createdId !== undefined && !busy) {
+      if (router.canGoBack()) router.back();
+      else router.replace({ pathname: '/groups/[id]', params: { id: String(createdId) } });
+    }
+  }, [initial, createdId, busy]);
+
+  if (!initial && createdId !== undefined) return <Redirect href={{ pathname: '/groups/[id]', params: { id: String(createdId) } }} />;
   return <>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-      <Text accessibilityRole="header" style={styles.title}>어떤 그룹을 만들까요?</Text>
+      <Text accessibilityRole="header" style={styles.title}>{initial ? '그룹 정보 수정' : '어떤 그룹을 만들까요?'}</Text>
+      {initial && <Text style={styles.hint}>진행 중인 투표 참여자에게 변경 알림이 전달돼요. 기존 표와 마감 시간은 유지돼요.</Text>}
       <View style={styles.photoSection}>
-        <Pressable accessibilityRole="button" accessibilityLabel={photo ? '그룹 사진 변경' : '그룹 사진 추가, 선택'}
+        <Pressable accessibilityRole="button" accessibilityLabel={photo || existingPhoto ? '그룹 사진 변경' : '그룹 사진 추가, 선택'}
           disabled={disabled} onPress={() => void choosePhoto()} style={styles.photoAction}>
           <View style={styles.photoButton}>
             {photo ? <Image source={photo.uri} contentFit="cover" style={styles.preview} /> :
+              initial && existingPhoto ? <GroupPhoto groupId={initial.id} token={token} photoKey={existingPhoto}
+                name={initial.name} style={styles.preview} /> :
               <Image source={require('@/assets/images/auth/group-create.svg')} style={styles.people} />}
             <View style={styles.badge}><Text style={styles.plus}>+</Text></View>
           </View>
-          <Text style={styles.label}>{photo ? '사진 변경' : '사진 추가'} <Text style={styles.hint}>(선택)</Text></Text>
+          <Text style={styles.label}>{photo || existingPhoto ? '사진 변경' : '사진 추가'} <Text style={styles.hint}>(선택)</Text></Text>
         </Pressable>
-        {photo && <Pressable accessibilityRole="button" disabled={disabled} hitSlop={8} onPress={() => {
-          setPhoto(undefined); uploaded.current = undefined; setPhotoError('');
+        {(photo || existingPhoto) && <Pressable accessibilityRole="button" disabled={disabled} hitSlop={8} onPress={() => {
+          setExistingPhoto(null); setPhoto(undefined); uploaded.current = undefined; setPhotoError('');
         }}><Text style={styles.error}>사진 삭제</Text></Pressable>}
         {!!photoError && <Text accessibilityRole="alert" style={styles.error}>{photoError}</Text>}
       </View>
@@ -184,7 +228,7 @@ function CreateGroupForm({ token, onExpired }: { token: string; onExpired: () =>
     </ScrollView>
     <View style={styles.footer}>
       {!!message && <Text accessibilityRole="alert" style={styles.error}>{message}</Text>}
-      <SignupPrimaryButton label={busy ? '처리 중…' : uncertain ? '생성 결과 다시 확인' : '그룹 만들기'}
+      <SignupPrimaryButton label={busy ? '처리 중…' : initial ? '수정 내용 저장' : uncertain ? '생성 결과 다시 확인' : '그룹 만들기'}
         busy={busy} disabled={!valid && !uncertain} style={busy || (!valid && !uncertain) ? styles.disabled : undefined}
         onPress={() => void submit()} />
     </View>

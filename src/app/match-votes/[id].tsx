@@ -130,8 +130,9 @@ function MatchVote({ token, matchId, refreshSession }: {
           {vote.groups.map((group) => (
             <ThemedView key={group.groupId} type="backgroundElement" style={styles.card}>
               <Link href={{ pathname: '/groups/[id]', params: { id: String(group.groupId) } }}>
-                <ThemedText type="smallBold">그룹 {group.groupId}</ThemedText>
+                <ThemedText type="smallBold">{group.groupName ?? '그룹 ' + group.groupId} ›</ThemedText>
               </Link>
+              {!!group.groupDescription && <ThemedText type="small" numberOfLines={3}>{group.groupDescription}</ThemedText>}
               <ThemedText>찬성 {group.approveCount} / 유효 투표자 {group.eligibleVoterCount}명</ThemedText>
               <ThemedText type="small">필요 찬성 {Math.ceil(group.eligibleVoterCount / 2)}명</ThemedText>
               <PublicGroupProfiles token={token} groupId={group.groupId} refreshSession={refreshSession} />

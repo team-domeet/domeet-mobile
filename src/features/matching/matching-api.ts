@@ -7,7 +7,7 @@ export type MatchVoteStatus = {
   myChoice: VoteChoice | null;
   canVote: boolean;
   remainingSeconds: number;
-  groups: { groupId: number; eligibleVoterCount: number; approveCount: number }[];
+  groups: { groupId: number; groupName?: string | null; groupDescription?: string | null; eligibleVoterCount: number; approveCount: number }[];
 };
 
 export type ActiveMatchVote = {
