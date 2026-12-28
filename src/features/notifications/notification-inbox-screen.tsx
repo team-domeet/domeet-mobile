@@ -148,7 +148,7 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
                 </Link>
               </>
             ) :
-              (selected.type === 'MATCH_VOTING_STARTED' || selected.type === 'MATCH_VOTING_REMINDER') && (
+              (selected.type === 'MATCH_VOTING_STARTED' || selected.type === 'MATCH_VOTING_REMINDER' || selected.type === 'MATCH_GROUP_UPDATED') && (
                 <ThemedText>이 알림에 연결된 투표를 열 수 없어요.</ThemedText>
               )}
             <Button title="알림 목록" onPress={() => setSelected(null)} />

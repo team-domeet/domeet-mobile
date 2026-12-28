@@ -18,14 +18,15 @@ export type GroupDetail = {
   name: string;
   description: string | null;
   profileImageKey: string | null;
-  region: { name: string };
+  region: { code: string; name: string };
   interests: { id: number; name: string }[];
   memberCount: number;
   members: { nickname: string }[];
   isFavorite: boolean;
 };
 
-export type GroupCard = Pick<GroupDetail, 'id' | 'name' | 'region' | 'interests' | 'memberCount' | 'profileImageKey' | 'description'> & {
+export type GroupCard = Pick<GroupDetail, 'id' | 'name' | 'interests' | 'memberCount' | 'profileImageKey' | 'description'> & {
+  region: { name: string };
   averageAge: number | null;
   memberProfileImageKeys: string[];
 };
@@ -67,7 +68,7 @@ export class GroupRequestError extends Error {
 }
 
 async function request(token: string, path: string, signal: AbortSignal,
-  method: 'GET' | 'PUT' | 'DELETE' | 'POST' = 'GET', body?: { longitude: number; latitude: number } | { groupId: number } | DiscoveryFilter | GroupDraft | FormData,
+  method: 'GET' | 'PUT' | 'DELETE' | 'POST' = 'GET', body?: { longitude: number; latitude: number } | { groupId: number } | { targetUserId: number } | DiscoveryFilter | GroupDraft | FormData,
   requestKey?: string) {
   const url = getApiEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, path);
   if (!url) throw new Error('Missing group endpoint');
@@ -174,4 +175,39 @@ export async function getBoundary(token: string, code: string, signal: AbortSign
 
 export async function resolveRegion(token: string, longitude: number, latitude: number, signal: AbortSignal): Promise<MapRegion> {
   return (await request(token, 'regions/resolve', signal, 'POST', { longitude, latitude })).json();
+}
+
+export type GroupManagement = {
+  canManage: boolean;
+  isLeader: boolean;
+  memberCount: number;
+  candidates: { userId: number; nickname: string | null }[];
+};
+
+export type PendingDelegation = { delegationId: number; expiresAt: string };
+
+export async function getGroupManagement(token: string, id: number, signal: AbortSignal): Promise<GroupManagement> {
+  return (await request(token, `groups/${id}/management`, signal)).json();
+}
+
+export async function updateGroup(token: string, id: number, draft: GroupDraft, signal: AbortSignal): Promise<GroupDetail> {
+  return (await request(token, `groups/${id}`, signal, 'PUT', draft)).json();
+}
+
+export async function getPendingDelegations(token: string, id: number, signal: AbortSignal): Promise<PendingDelegation[]> {
+  const response = await request(token, `groups/${id}/leadership-delegations/pending`, signal);
+  return (await response.json()).delegations;
+}
+
+export async function leaveGroup(token: string, id: number, signal: AbortSignal) {
+  await request(token, `groups/${id}/members/me`, signal, 'DELETE');
+}
+
+export async function delegateLeader(token: string, id: number, targetUserId: number, signal: AbortSignal) {
+  await request(token, `groups/${id}/leadership-delegations`, signal, 'POST', { targetUserId });
+}
+
+export async function decideDelegation(token: string, id: number, delegationId: number,
+  choice: 'accept' | 'reject', signal: AbortSignal) {
+  await request(token, `groups/${id}/leadership-delegations/${delegationId}/${choice}`, signal, 'POST');
 }
