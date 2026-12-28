@@ -1,10 +1,12 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Redirect, router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type PropsWithChildren } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { SignupColors } from '@/constants/theme';
+import { SettingsEmpty, SettingsHeader, SettingsButton } from '@/components/settings-ui';
+import { ThemedText as Text } from '@/components/themed-text';
+import { useTheme } from '@/hooks/use-theme';
 import { CurrentSessionLogout } from '@/features/auth/current-session-logout';
 import { IdentityVerificationWindow, supportsIdentityVerification } from '@/features/auth/identity-verification-window';
 import { useMemberSession } from '@/features/auth/member-session';
@@ -14,11 +16,13 @@ import { appealError, markNoticeRead, readAppeal, readNotices, SanctionsApiError
   type Appeal, type Notice } from './sanctions-api';
 import { useRestriction } from './use-restriction';
 
-function Screen({ title, children }: PropsWithChildren<{ title: string }>) {
+function Screen({ title, children, standalone }: PropsWithChildren<{ title: string; standalone?: boolean }>) {
+  const theme = useTheme();
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView edges={standalone ? undefined : ['left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: theme.background }}>
+      {!standalone && <SettingsHeader title={title} />}
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+        {standalone && <Text accessibilityRole="header" style={styles.title}>{title}</Text>}
         {children}
       </ScrollView>
     </SafeAreaView>
@@ -29,13 +33,8 @@ function date(value: string) {
   return new Date(value).toLocaleString('ko-KR');
 }
 
-function Back({ label = '뒤로', onPress }: { label?: string; onPress?: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress ?? (() => router.canGoBack() ? router.back() : router.replace('/home'))}
-      style={styles.link}>
-      <Text style={styles.linkText}>{label}</Text>
-    </Pressable>
-  );
+function Action({ label, onPress }: { label: string; onPress: () => void }) {
+  return <SettingsButton title={label} onPress={onPress} />;
 }
 
 export function AccountRestrictionScreen() {
@@ -46,7 +45,7 @@ export function AccountRestrictionScreen() {
   if (status.kind === 'none') return <Redirect href="/home" />;
 
   return (
-    <Screen title="서비스 이용 제한">
+    <Screen standalone title="서비스 이용 제한">
       {status.kind === 'loading' && <ActivityIndicator accessibilityLabel="이용 제한 확인 중" />}
       {status.kind === 'error' && <Text accessibilityRole="alert" style={styles.body}>이용 상태를 확인하지 못했어요.</Text>}
       {status.kind === 'temporary' && (
@@ -66,8 +65,8 @@ export function AccountRestrictionScreen() {
             onPress={() => router.push({ pathname: '/sanction-appeal/[id]', params: { id: String(status.sanction.id) } })} />
         </>
       )}
-      <Back label="이용 상태 다시 확인" onPress={retry} />
-      <Back label="제재 알림" onPress={() => router.push('/sanction-notices')} />
+      <Action label="이용 상태 다시 확인" onPress={retry} />
+      <Action label="제재 알림" onPress={() => router.push('/sanction-notices')} />
       <CurrentSessionLogout />
     </Screen>
   );
@@ -77,6 +76,7 @@ const appealStatuses = { RECEIVED: '접수 완료', REVIEWING: '검토 중', DEL
 const results = { UPHELD: '제재 유지', REDUCED: '제재 감경', RELEASED: '제재 해제' };
 
 export function SanctionAppealScreen({ id }: { id: number }) {
+  const theme = useTheme();
   const { session, refreshStatus, refreshSession } = useMemberSession();
   const token = session?.type === 'authenticated' ? session.accessToken : null;
   const [appeal, setAppeal] = useState<Appeal | null>(null);
@@ -170,11 +170,10 @@ export function SanctionAppealScreen({ id }: { id: number }) {
 
   return (
     <Screen title="제재 이의제기">
-      <Back />
       {(busy || (!formReady && !notice)) && <ActivityIndicator accessibilityLabel="요청 처리 중" />}
       {notice !== '' && <Text accessibilityRole="alert" style={styles.body}>{notice}</Text>}
       {appeal && (
-        <View style={styles.card}>
+        <View style={[styles.card, { borderColor: theme.backgroundElement }]}>
           <Text style={styles.subtitle}>{appealStatuses[appeal.status]}</Text>
           {appeal.status !== 'COMPLETED' && <Text style={styles.body}>처리 기한 {date(appeal.dueAt)}</Text>}
           {appeal.result && <Text style={styles.subtitle}>{results[appeal.result]}</Text>}
@@ -185,8 +184,10 @@ export function SanctionAppealScreen({ id }: { id: number }) {
         <>
           <Text style={styles.body}>제재당 한 번만 제출할 수 있어요. 접수 후에는 철회할 수 없어요.</Text>
           <TextInput accessibilityLabel="이의제기 사유" placeholder="이의제기 사유" multiline maxLength={1000}
-            style={styles.field} value={reason} onChangeText={setReason} />
-          <Back label={photo ? '첨부 사진 삭제' : '증빙 사진 첨부 (선택)'}
+            placeholderTextColor={theme.textSecondary}
+            style={[styles.field, { color: theme.text, backgroundColor: theme.backgroundElement }]} value={reason} onChangeText={setReason} />
+          <Text type="small" themeColor="textSecondary" style={{ textAlign: 'right' }}>{reason.length} / 1,000</Text>
+          <Action label={photo ? '첨부 사진 삭제' : '증빙 사진 첨부 (선택)'}
             onPress={photo ? () => setPhoto(null) : pickPhoto} />
           {photo && <Text style={styles.body}>{photo.fileName ?? '사진 1장 첨부됨'}</Text>}
           {!supportsIdentityVerification && <Text style={styles.body}>이 기기에서는 본인확인을 열 수 없어요.</Text>}
@@ -198,7 +199,7 @@ export function SanctionAppealScreen({ id }: { id: number }) {
           )}
         </>
       )}
-      {(!formReady || appeal) && <Back label="상태 다시 확인" onPress={load} />}
+      {(!formReady || appeal) && <Action label="상태 다시 확인" onPress={load} />}
       {attempt && (
         <IdentityVerificationWindow attempt={attempt}
           onClose={() => setAttempt(null)}
@@ -210,6 +211,7 @@ export function SanctionAppealScreen({ id }: { id: number }) {
 }
 
 export function SanctionNoticesScreen() {
+  const theme = useTheme();
   const { session, refreshStatus, refreshSession } = useMemberSession();
   const token = session?.type === 'authenticated' ? session.accessToken : null;
   const [items, setItems] = useState<Notice[]>([]);
@@ -275,31 +277,26 @@ export function SanctionNoticesScreen() {
   }
   return (
     <Screen title="제재 알림">
-      <Back />
       {notice && <Text accessibilityRole="alert" style={styles.body}>{notice}</Text>}
       {(busy || (!loaded && !notice)) && <ActivityIndicator accessibilityLabel="제재 알림 확인 중" />}
-      {loaded && !items.length && !cursor && <Text style={styles.body}>제재 알림이 없어요.</Text>}
+      {loaded && !items.length && !cursor && <SettingsEmpty>받은 제재 알림이 없어요</SettingsEmpty>}
       {items.map(item => (
-        <Pressable key={item.id} accessibilityRole="button" style={styles.card} disabled={busy} onPress={() => void openNotice(item)}>
+        <Pressable key={item.id} accessibilityRole="button" style={[styles.card, { borderColor: theme.backgroundElement }]} disabled={busy} onPress={() => void openNotice(item)}>
           <Text style={styles.subtitle}>{item.title}{item.readAt ? '' : ' · 미확인'}</Text>
           <Text style={styles.body}>{item.body}</Text>
         </Pressable>
       ))}
       {cursor !== null && <SignupPrimaryButton label="더 보기" busy={busy} onPress={() => void load(cursor)} />}
-      {notice !== '' && <Back label="다시 시도" onPress={() => void load()} />}
+      {notice !== '' && <Action label="다시 시도" onPress={() => void load()} />}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: SignupColors.background },
-  content: { padding: 24, paddingBottom: 42, gap: 14 },
-  title: { fontSize: 25, fontWeight: '700', color: SignupColors.text },
-  subtitle: { fontSize: 17, fontWeight: '700', color: SignupColors.text },
-  body: { fontSize: 15, lineHeight: 22, color: SignupColors.text },
-  field: { minHeight: 122, padding: 14, textAlignVertical: 'top', borderRadius: 12, fontSize: 16,
-    backgroundColor: SignupColors.fieldBackground, color: SignupColors.text },
-  link: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  linkText: { fontSize: 15, fontWeight: '700', color: SignupColors.accentText },
-  card: { padding: 16, borderRadius: 12, gap: 8, backgroundColor: SignupColors.fieldBackground },
+  content: { padding: 22, paddingBottom: 42, gap: 12 },
+  title: { fontSize: 24, lineHeight: 32, fontWeight: '700' },
+  subtitle: { fontSize: 16, fontWeight: '700' },
+  body: { fontSize: 15, lineHeight: 23, fontWeight: '400' },
+  field: { minHeight: 156, padding: 16, textAlignVertical: 'top', borderRadius: 14, fontSize: 16 },
+  card: { paddingVertical: 14, gap: 6, borderBottomWidth: StyleSheet.hairlineWidth },
 });

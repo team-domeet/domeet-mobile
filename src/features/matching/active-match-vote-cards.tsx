@@ -8,7 +8,8 @@ import { Spacing } from '@/constants/theme';
 
 import { listActiveMatchVotes, MatchingRequestError, type ActiveMatchVote } from './matching-api';
 
-export function ActiveMatchVoteCards({ token, refreshSession }: {
+export function ActiveMatchVoteCards({ token, refreshSession, onCount }: {
+  onCount: (count: number | undefined) => void;
   token: string;
   refreshSession: () => Promise<void>;
 }) {
@@ -39,9 +40,11 @@ export function ActiveMatchVoteCards({ token, refreshSession }: {
           scroll.current?.scrollTo({ x: 0, animated: false });
         }
         setVotes(current);
+        onCount(current.length);
       }).catch((cause: unknown) => {
         if (!active) return;
         setVotes(undefined);
+        onCount(undefined);
         setError(true);
         if (cause instanceof MatchingRequestError && cause.status === 401) void refreshSession();
       }).finally(() => {
@@ -63,7 +66,7 @@ export function ActiveMatchVoteCards({ token, refreshSession }: {
       clearInterval(timer);
       appState.remove();
     };
-  }, [refreshSession, token]));
+  }, [refreshSession, token, onCount]));
 
   if (error) {
     return (
@@ -93,7 +96,7 @@ export function ActiveMatchVoteCards({ token, refreshSession }: {
           scrollEventThrottle={32}>
           {votes.map((vote) => (
             <Link key={vote.matchRequestId} href={{ pathname: '/match-votes/[id]', params: { id: String(vote.matchRequestId) } }} asChild>
-              <Pressable accessibilityRole="link" style={[styles.page, { width }]}>
+              <Pressable accessibilityRole="link" style={StyleSheet.flatten([styles.page, { width }])}>
                 <ThemedView type={vote.hasVoted ? 'backgroundElement' : 'backgroundSelected'} style={styles.card}>
                   <ThemedText type="smallBold">{vote.hasVoted ? '투표 완료' : '미투표'}</ThemedText>
                   <ThemedText>{vote.requesterGroupName} · {vote.targetGroupName}</ThemedText>

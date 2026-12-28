@@ -1,11 +1,11 @@
-import { Redirect, Stack, usePreventRemove } from 'expo-router';
+import { Redirect, usePreventRemove } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Button, Platform, ScrollView, StyleSheet } from 'react-native';
+import { ActivityIndicator, Image, View, Platform, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { SettingsButton as Button, SettingsHeader } from '@/components/settings-ui';
 import { useMemberSession } from '@/features/auth/member-session';
 import { completeSocialLink, listLinkedProviders, reauthenticateSocialLink, SocialLinkRequestError,
   startSocialLink, type LinkedProvider, type LinkProvider } from '@/features/auth/social-link-api';
@@ -19,8 +19,8 @@ export default function SocialAccountsRoute() {
   if (session?.type !== 'authenticated' && refreshStatus === 'idle') return <Redirect href="/" />;
   return (
     <ThemedView style={styles.screen}>
-      <Stack.Screen options={{ headerShown: true, title: '소셜 계정 연결' }} />
-      <SafeAreaView edges={['bottom']} style={styles.screen}>
+      <SettingsHeader title="소셜 계정 연결" />
+      <SafeAreaView edges={['left', 'right', 'bottom']} style={styles.screen}>
         {session?.type === 'authenticated' ? (
           <AccountLinks key={session.accessToken} token={session.accessToken} refreshSession={refreshSession} />
         ) : refreshStatus === 'failed' ? <Button title="로그인 상태 다시 확인" onPress={() => void refreshSession()} /> :
@@ -101,16 +101,22 @@ function AccountLinks({ token, refreshSession }: { token: string; refreshSession
   const target = supported.find((provider) => !providers?.includes(provider));
   return (
     <ScrollView contentContainerStyle={styles.content}>
-      <ThemedText type="subtitle">연결된 로그인 방식</ThemedText>
+      <ThemedText themeColor="textSecondary" style={styles.heading}>로그인 계정</ThemedText>
       {failed && <>
         <ThemedText accessibilityRole="alert">연결 정보를 불러오지 못했어요.</ThemedText>
         <Button title="다시 시도" onPress={() => setRevision((value) => value + 1)} disabled={busy} />
       </>}
       {!providers && !failed && <ActivityIndicator accessibilityLabel="소셜 계정 목록 불러오는 중" />}
-      {providers?.map((provider) => <ThemedText key={provider}>{names[provider]} · 연결됨</ThemedText>)}
+      {providers?.map((provider) => <View key={provider} style={styles.row}>
+        <ProviderName provider={provider} />
+        <ThemedText type="small" themeColor="textSecondary">연결됨</ThemedText>
+      </View>)}
       {providers && !failed && target && existing && (Platform.OS === 'android' ? <>
-        <ThemedText>{names[existing]} 계정을 먼저 인증하고 {names[target]} 계정을 연결해요.</ThemedText>
-        <Button title={`${names[target]} 계정 연결`} disabled={busy} onPress={() => void link(existing, target)} />
+        <View style={styles.row}>
+          <ProviderName provider={target} />
+          <Button compact title="연결" disabled={busy} onPress={() => void link(existing, target)} />
+        </View>
+        <ThemedText type="small" themeColor="textSecondary">{names[existing]} 계정을 먼저 인증하고 {names[target]} 계정을 연결해요.</ThemedText>
       </> : <ThemedText>Android에서 추가 계정을 연결할 수 있어요.</ThemedText>)}
       {busy && <ActivityIndicator accessibilityLabel="계정 연결 중" />}
       {!!message && <ThemedText accessibilityLiveRegion="polite">{message}</ThemedText>}
@@ -118,7 +124,25 @@ function AccountLinks({ token, refreshSession }: { token: string; refreshSession
   );
 }
 
+const logos = {
+  GOOGLE: require('@/assets/images/auth/google.png'),
+  KAKAO: require('@/assets/images/auth/kakao.png'),
+  APPLE: require('@/assets/images/auth/apple.png'),
+};
+
+function ProviderName({ provider }: { provider: LinkedProvider }) {
+  return <>
+    <View style={[styles.logo, { backgroundColor: provider === 'KAKAO' ? '#FEE500' : provider === 'APPLE' ? '#000' : '#F5F6F8' }]}>
+      <Image source={logos[provider]} style={{ width: 19, height: 19 }} resizeMode="contain" />
+    </View>
+    <ThemedText style={{ flex: 1 }}>{names[provider]}</ThemedText>
+  </>;
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: Spacing.four, gap: Spacing.three },
+  content: { padding: 22, gap: 10 },
+  heading: { fontSize: 13, fontWeight: '600' },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: 12 },
+  logo: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
 });

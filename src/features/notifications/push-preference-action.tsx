@@ -1,9 +1,10 @@
+import { SettingsButton as Button } from '@/components/settings-ui';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Button, StyleSheet, Switch, View } from 'react-native';
+import { StyleSheet, Switch, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { SignupColors, Spacing } from '@/constants/theme';
 import { getPushPreference, NotificationRequestError, setPushPreference } from './notification-api';
 
 type Props = { token: string; roomId?: number; onExpired: () => void };
@@ -51,7 +52,7 @@ export function PushPreferenceAction({ token, roomId, onExpired }: Props) {
     <View>
       <View style={styles.row}>
         <ThemedText>{label}</ThemedText>
-        <Switch accessibilityLabel={label} value={value ?? false} disabled={busy || value === undefined}
+        <Switch trackColor={{ false: "#CDD2DA", true: SignupColors.accent }} thumbColor="#FFFFFF" accessibilityLabel={label} value={value ?? false} disabled={busy || value === undefined}
           onValueChange={(next) => void run(next)} />
       </View>
       {!!error && <ThemedText accessibilityRole="alert">{error}</ThemedText>}
@@ -61,5 +62,5 @@ export function PushPreferenceAction({ token, roomId, onExpired }: Props) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, justifyContent: 'space-between' },
+  row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, justifyContent: 'space-between' },
 });

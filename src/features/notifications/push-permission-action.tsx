@@ -1,5 +1,6 @@
+import { SettingsButton as Button } from '@/components/settings-ui';
 import { useContext } from 'react';
-import { Button, Linking } from 'react-native';
+import { Linking } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 

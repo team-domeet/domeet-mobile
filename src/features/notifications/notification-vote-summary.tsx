@@ -1,5 +1,6 @@
+import { SettingsButton as Button } from '@/components/settings-ui';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Button, StyleSheet } from 'react-native';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
