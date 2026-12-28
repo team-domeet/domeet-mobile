@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Button, View } from 'react-native';
+import { ActivityIndicator, Alert, View } from 'react-native';
 
+import { SettingsButton as Button } from '@/components/settings-ui';
 import { ThemedText } from '@/components/themed-text';
 
 import { decideDelegation, delegateLeader, getGroupManagement, getPendingDelegations,
@@ -81,7 +82,7 @@ export function GroupManagementPanel({ token, groupId, refreshSession, onChanged
   const { isLeader, memberCount, canManage, candidates } = management.state.data;
   const last = memberCount === 1;
   return <View style={{ gap: 12, paddingVertical: 16 }}>
-    <ThemedText type="subtitle">내 그룹 관리</ThemedText>
+    <ThemedText style={{ fontSize: 18, fontWeight: '700' }}>내 그룹 관리</ThemedText>
     {!!notice && <ThemedText accessibilityRole="alert">{notice}</ThemedText>}
     {canManage && <>
       <InviteFriends groupId={groupId} token={token} full={memberCount >= 6} refreshSession={refreshSession} />
@@ -109,7 +110,7 @@ export function GroupManagementPanel({ token, groupId, refreshSession, onChanged
             '24시간 안에 상대가 수락하면 즉시 탈퇴해요. 이전 요청은 취소되며, 거절하거나 만료되면 그룹장으로 남아요.',
             signal => delegateLeader(token, groupId, person.userId, signal), '위임을 요청했어요. 수락 전까지 그룹장으로 유지돼요.')} />;
       })}
-    </> : <Button color="#c73521" disabled={busy} title={last ? '탈퇴하고 그룹 해체' : '그룹 탈퇴'}
+    </> : <Button danger disabled={busy} title={last ? '탈퇴하고 그룹 해체' : '그룹 탈퇴'}
       onPress={() => confirm(last ? '그룹을 해체할까요?' : '그룹을 탈퇴할까요?',
         last ? '마지막 멤버가 나가면 그룹이 해체되고 진행 중인 투표가 종료돼요. 되돌릴 수 없어요.'
           : '관련 채팅방에서 나가고 진행 중인 투표에서 내 표와 투표권이 제외돼요.',

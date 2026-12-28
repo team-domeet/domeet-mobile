@@ -1,8 +1,9 @@
 import * as Location from 'expo-location';
-import { useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DiscoveryIcon } from '@/components/discovery-icon';
 import { SignupColors } from '@/constants/theme';
 
 import type { ProfileOptions } from './signup-options';
@@ -16,14 +17,48 @@ type Props = {
   onClose: () => void;
 };
 
+// Profile options contain full display names and leaf codes only.
+function provinceOf(label: string) {
+  const [first, ...rest] = label.split(/\s+/);
+  return rest.length ? first : '기타';
+}
+
 export function SignupRegionSheet({ regions, selected, allowLocation, onSelect, onClose }: Props) {
   const [query, setQuery] = useState('');
   const [suggestion, setSuggestion] = useState<Props['regions'][number]>();
   const [message, setMessage] = useState('');
   const [locating, setLocating] = useState(false);
   const searching = useRef(false);
-  const keyword = query.trim();
-  const results = keyword ? regions.filter(({ label }) => label.includes(keyword)) : regions;
+  const keyword = query.trim().replace(/\s/g, '');
+  const provinces = useMemo(() => [...new Set(regions.map(item => provinceOf(item.label)))]
+    .sort((a, b) => Number(a === '기타') - Number(b === '기타') || a.localeCompare(b, 'ko')), [regions]);
+  const current = regions.find(item => item.value === selected);
+  const [province, setProvince] = useState(() => current?.label.includes(' ') ? provinceOf(current.label) : '');
+  const [district, setDistrict] = useState('');
+  const split = !keyword && provinces.length > 1;
+  const rows = useMemo(() => {
+    if (keyword) return regions.filter(item => item.label.replace(/\s/g, '').includes(keyword))
+      .map(item => ({ ...item, branch: false }));
+    const groups = new Set<string>();
+    const items = [];
+    for (const item of regions) {
+      if (!province || !split) {
+        items.push({ ...item, branch: false });
+        continue;
+      }
+      if (provinceOf(item.label) !== province) continue;
+      const parts = item.label.split(/\s+/);
+      const label = parts.pop()!;
+      const area = parts.slice(1).join(' ');
+      if (district && district !== area) continue;
+      if (!district && area) {
+        if (!groups.has(area)) items.push({ value: 'area:' + area, label: area, branch: true });
+        groups.add(area);
+      } else items.push({ ...item, label, branch: false });
+    }
+    if (!split || !province) return items;
+    return items.sort((a, b) => a.label.localeCompare(b.label, 'ko', { numeric: true }));
+  }, [regions, province, district, keyword, split]);
 
   async function recommendRegion() {
     if (searching.current) return;
@@ -55,17 +90,25 @@ export function SignupRegionSheet({ regions, selected, allowLocation, onSelect, 
       <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onClose} />
         <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.sheet} accessibilityViewIsModal>
+          <View style={styles.handle} />
           <View style={styles.header}>
             <Text accessibilityRole="header" style={styles.title}>동네 선택</Text>
-            <Pressable accessibilityRole="button" onPress={onClose} style={styles.close}>
-              <Text style={styles.text}>닫기</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={onClose} style={styles.close}>
+              <Text style={styles.cross}>×</Text>
             </Pressable>
           </View>
-          <TextInput accessibilityLabel="동네 검색" placeholder="동네 이름 검색" placeholderTextColor={SignupColors.secondaryText}
-            style={styles.input} value={query} onChangeText={setQuery} returnKeyType="search" />
+          <View style={styles.search}>
+            <DiscoveryIcon name="search" size={18} color={SignupColors.secondaryText} />
+            <TextInput accessibilityLabel="동네 검색" placeholder="시·군·구 또는 동 검색" placeholderTextColor={SignupColors.secondaryText}
+              style={styles.input} value={query} onChangeText={setQuery} returnKeyType="search" />
+            {!!query && <Pressable accessibilityRole="button" accessibilityLabel="검색어 지우기" hitSlop={10} onPress={() => setQuery('')}>
+              <Text style={styles.clear}>×</Text>
+            </Pressable>}
+          </View>
           {allowLocation && Platform.OS !== 'web' && (
-            <Pressable accessibilityRole="button" disabled={locating} onPress={recommendRegion} style={styles.row}>
-              <Text style={styles.accent}>{locating ? '위치 확인 중…' : '현재 위치로 찾기'}</Text>
+            <Pressable accessibilityRole="button" disabled={locating} onPress={recommendRegion} style={styles.locate}>
+              <DiscoveryIcon name="pin" size={16} color={SignupColors.text} />
+              <Text style={styles.label}>{locating ? '위치 확인 중…' : '현재 위치로 찾기'}</Text>
             </Pressable>
           )}
           {!!message && <Text accessibilityRole="alert" style={styles.help}>{message}</Text>}
@@ -74,19 +117,42 @@ export function SignupRegionSheet({ regions, selected, allowLocation, onSelect, 
               <Text style={styles.accent}>{suggestion.label} 선택하기</Text>
             </Pressable>
           )}
-          <FlatList
-            key={keyword}
-            data={results}
-            keyboardShouldPersistTaps="handled"
-            keyExtractor={(item) => item.value}
-            ListEmptyComponent={<Text style={styles.help}>검색 결과가 없어요. 다른 동네 이름을 입력해 주세요.</Text>}
-            renderItem={({ item }) => (
-              <Pressable accessibilityRole="button" accessibilityState={{ selected: item.value === selected }}
-                onPress={() => onSelect(item.value)} style={styles.row}>
-                <Text style={item.value === selected ? styles.accent : styles.text}>{item.label}</Text>
-              </Pressable>
-            )}
-          />
+          <View style={styles.body}>
+            {split && <ScrollView style={styles.sidebar} showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled" contentOffset={{ x: 0, y: Math.max(0, provinces.indexOf(province) - 2) * 46 }}>
+              {['', ...provinces].map(name => (
+                <Pressable key={name} accessibilityRole="tab" accessibilityState={{ selected: name === province }}
+                  onPress={() => { setProvince(name); setDistrict(''); }}
+                  style={[styles.tab, name === province && styles.active]}>
+                  <Text style={[styles.muted, name === province && styles.accent]}>
+                    {name.replace(/(특별자치도|특별자치시|특별시|광역시)$/, '') || '전국'}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>}
+            <View style={styles.list}>
+              {split && !!district && <Pressable accessibilityRole="button" accessibilityLabel={district + ', 상위 지역 보기'}
+                style={styles.row} onPress={() => setDistrict('')}>
+                <Text style={styles.label}>‹  {district}</Text>
+              </Pressable>}
+              <FlatList key={JSON.stringify([province, district, keyword])} data={rows} keyboardShouldPersistTaps="handled"
+                keyExtractor={item => item.value}
+                ListEmptyComponent={<Text style={styles.help}>검색 결과가 없어요. 다른 동네 이름을 입력해 주세요.</Text>}
+                renderItem={({ item }) => {
+                  const checked = !item.branch && item.value === selected;
+                  return (
+                    <Pressable accessibilityRole="button" accessibilityState={{ selected: checked }}
+                      onPress={() => item.branch ? setDistrict(item.label) : onSelect(item.value)}
+                      style={({ pressed }) => [styles.row, pressed && styles.pressed, checked && styles.checked]}>
+                      <Text style={[styles.text, checked && styles.accent]}>{item.label}</Text>
+                      {checked && <Text style={styles.accent}>✓</Text>}
+                      {item.branch && <Text style={styles.clear}>›</Text>}
+                    </Pressable>
+                  );
+                }}
+              />
+            </View>
+          </View>
         </SafeAreaView>
       </KeyboardAvoidingView>
     </Modal>
@@ -95,14 +161,30 @@ export function SignupRegionSheet({ regions, selected, allowLocation, onSelect, 
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,23,42,0.36)' },
-  sheet: { width: '100%', maxWidth: 480, alignSelf: 'center', height: '82%', backgroundColor: SignupColors.background,
-    borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 12 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  title: { color: SignupColors.text, fontSize: 21, fontWeight: '700' },
-  close: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
-  input: { backgroundColor: SignupColors.fieldBackground, borderRadius: 12, minHeight: 48, paddingHorizontal: 14, color: SignupColors.text, fontSize: 16 },
-  row: { minHeight: 52, justifyContent: 'center', paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E4E8EE' },
-  text: { color: SignupColors.text, fontSize: 16 },
-  accent: { color: SignupColors.accentText, fontWeight: '600', fontSize: 16 },
-  help: { color: SignupColors.secondaryText, fontSize: 14, lineHeight: 21, paddingVertical: 12 },
+  sheet: { width: '100%', maxWidth: 480, alignSelf: 'center', height: '78%', backgroundColor: SignupColors.background,
+    borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+  handle: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center', marginTop: 11, backgroundColor: '#D3D7DE' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 20, paddingRight: 9, marginVertical: 8 },
+  title: { color: SignupColors.text, fontSize: 20, fontWeight: '700' },
+  close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  cross: { fontSize: 28, color: SignupColors.text },
+  clear: { fontSize: 22, color: SignupColors.secondaryText },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 9, marginHorizontal: 20, paddingHorizontal: 14,
+    backgroundColor: SignupColors.fieldBackground, borderRadius: 14, marginBottom: 6 },
+  input: { flex: 1, minHeight: 44, color: SignupColors.text, fontSize: 15 },
+  locate: { flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center', minHeight: 44 },
+  label: { color: SignupColors.text, fontSize: 15, fontWeight: '600' },
+  body: { flex: 1, flexDirection: 'row', marginTop: 5, marginBottom: 18, borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#E4E8EE' },
+  sidebar: { width: '28%', flexGrow: 0, backgroundColor: '#F6F7F9' },
+  tab: { minHeight: 46, justifyContent: 'center', paddingHorizontal: 14 },
+  active: { backgroundColor: '#FFFFFF' },
+  muted: { color: SignupColors.secondaryText, fontSize: 14 },
+  list: { flex: 1, paddingHorizontal: 10, paddingTop: 5 },
+  row: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
+  checked: { backgroundColor: '#FFF1ED' },
+  pressed: { backgroundColor: '#F6F7F9' },
+  text: { flex: 1, color: SignupColors.text, fontSize: 15 },
+  accent: { color: SignupColors.accentText, fontWeight: '600', fontSize: 15 },
+  help: { color: SignupColors.secondaryText, fontSize: 14, lineHeight: 21, padding: 16 },
 });

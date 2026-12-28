@@ -1,10 +1,11 @@
 import { Redirect, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Button, StyleSheet } from 'react-native';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { coverRatio, DetailBackButton, DetailView } from '@/features/groups/detail-view';
 import { PreviewDetail } from '@/features/groups/discovery-preview';
+import { SettingsButton as Button } from '@/components/settings-ui';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useMemberSession } from '@/features/auth/member-session';

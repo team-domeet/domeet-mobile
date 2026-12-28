@@ -1,11 +1,12 @@
 import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Button, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DiscoveryIcon } from '@/components/discovery-icon';
 import { DomeetWordmark, wordmarkRow } from '@/components/domeet-wordmark';
 import { useTheme } from '@/hooks/use-theme';
+import { SettingsButton as Button } from '@/components/settings-ui';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, SignupColors } from '@/constants/theme';
@@ -95,22 +96,20 @@ function ProfileSummary({ token, refreshSession }: { token: string; refreshSessi
         <>
           <View style={styles.profileRow}>
             <ProfilePhoto key={profile.profileImageKey} uri={myProfilePhotoEndpoint()} token={token} label="내 프로필 사진" size={68} />
+            <View style={styles.fill}>
+              <ThemedText numberOfLines={1} style={styles.nickname}>{profile.nickname}</ThemedText>
+              <View style={styles.location}>
+                <DiscoveryIcon name="pin" size={14} color="#798394" />
+                <ThemedText numberOfLines={1} style={{ flexShrink: 1 }} type="small" themeColor="textSecondary">{profile.region.name}</ThemedText>
+              </View>
+            </View>
             <Link href="/my-profile" asChild>
-              <Pressable accessibilityLabel="내 프로필 보기" style={styles.fill}>
-                <ThemedText numberOfLines={1} style={styles.nickname}>{profile.nickname}</ThemedText>
-                <View style={styles.location}>
-                  <DiscoveryIcon name="pin" size={14} color="#798394" />
-                  <ThemedText numberOfLines={1} style={{ flexShrink: 1 }} type="small" themeColor="textSecondary">{profile.region.name}</ThemedText>
-                </View>
-              </Pressable>
-            </Link>
-            <Link href={{ pathname: '/my-profile', params: { edit: '1' } }} asChild>
               <Pressable hitSlop={6} style={StyleSheet.flatten([styles.edit, { borderColor: theme.backgroundSelected }])}>
                 <ThemedText style={{fontSize:13, fontWeight:'600'}}>프로필 편집</ThemedText>
               </Pressable>
             </Link>
           </View>
-          {!!profile.bio && <ThemedText numberOfLines={2} style={{ fontSize: 15, lineHeight: 22 }}>{profile.bio}</ThemedText>}
+          {!!profile.bio && <ThemedText style={{ fontSize: 15, lineHeight: 22 }}>{profile.bio}</ThemedText>}
         </>
       ) : !failed ? <ActivityIndicator accessibilityLabel="프로필 불러오는 중" /> : null}
       {failed && <>

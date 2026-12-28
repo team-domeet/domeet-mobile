@@ -1,10 +1,16 @@
 import * as ImagePicker from 'expo-image-picker';
 import { usePreventRemove } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Button, Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { NeighborhoodField } from '@/components/neighborhood-field';
+import { SignupColors } from '@/constants/theme';
+import { InterestGrid, maxInterests } from '@/components/interest-grid';
+import { DiscoveryIcon } from '@/components/discovery-icon';
+import { SettingsButton as Button } from '@/components/settings-ui';
+import { SignupRegionSheet } from '@/features/auth/signup-region-sheet';
+import { SignupPrimaryButton } from '@/features/auth/signup-primary-button';
 import { useProfileOptions } from '@/features/auth/signup-options';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -67,7 +73,7 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
   const [gender, setGender] = useState(initial.gender);
   const [bio, setBio] = useState(profile.bio ?? '');
   const [regionCode, setRegionCode] = useState(profile.region.code);
-  const [regionQuery, setRegionQuery] = useState('');
+  const [choosingRegion, setChoosingRegion] = useState(false);
   const [interestIds, setInterestIds] = useState(() => profile.interests.map(({ id }) => id));
   const [photo, setPhoto] = useState<Awaited<ReturnType<typeof prepareProfilePhoto>>>();
   const uploadedPhotoId = useRef<string | undefined>(undefined);
@@ -90,16 +96,18 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
   useEffect(() => () => request.current?.abort(), []);
 
   const selectedRegion = regions.find(({ value }) => value === regionCode)?.label ?? profile.region.name;
-  const query = regionQuery.trim();
-  const regionMatches = query ? regions.filter(({ label }) => label.includes(query)).slice(0, 12) : [];
-  const interests = new Map(profile.interests.map(({ id, name }) => [id, name]));
-  for (const { value, label } of activeInterests) interests.set(value, label);
+  const interests = [...activeInterests];
+  for (const { id, name } of profile.interests) {
+    if (interestIds.includes(id) && !activeInterests.some(option => option.value === id)) {
+      interests.push({ value: id, label: name });
+    }
+  }
 
   const nameLength = [...nickname.trim()].length;
   const nicknameError = nameLength < 2 || nameLength > 12 ? '닉네임은 2~12자로 입력해 주세요.'
     : nicknameRejected ? '사용할 수 없는 닉네임이에요. 다른 닉네임을 입력해 주세요.' : '';
   const regionError = regions.length > 0 && !regions.some(({ value }) => value === regionCode);
-  const interestError = !interestIds.length || interestIds.length > 5
+  const interestError = !interestIds.length || interestIds.length > maxInterests
     || (activeInterests.length > 0 && interestIds.some((id) => !activeInterests.some(({ value }) => value === id)));
   const bioError = bio.length > 150;
   const validOptions = regions.length > 0 && activeInterests.length > 0 && !regionError && !interestError;
@@ -167,100 +175,139 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
     }
   }
 
-  if (confirming) {
-    return (
-      <View style={styles.content}>
-        <ThemedText>저장하지 않고 나가시겠어요?</ThemedText>
-        <Button title="변경 취소" onPress={onCancel} />
-        <Button title="계속 수정" onPress={() => setConfirming(false)} />
-      </View>
-    );
-  }
-
   return (
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <ThemedText type="subtitle">프로필 수정</ThemedText>
-      <ThemedText type="smallBold">출생 연도</ThemedText>
-      <View style={inputStyle} accessible accessibilityLabel={'출생 연도 ' + (initial.birthYear ?? '정보 없음') + ', 수정 불가'}>
-        <ThemedText themeColor="textSecondary">🔒 {initial.birthYear ? initial.birthYear + '년' : '정보 없음'}</ThemedText>
-      </View>
-      {photo ? <Image source={{ uri: photo.uri }} accessibilityLabel="선택한 프로필 사진" style={styles.photo} /> :
-        <ProfilePhoto key={profile.profileImageKey} uri={myProfilePhotoEndpoint()} token={token} label="현재 프로필 사진" size={88} />}
-      <Button title="사진 교체" disabled={busy} onPress={() => void pickPhoto()} />
-      {photo && <Button title="선택한 사진 취소" disabled={busy} onPress={() => {
-        uploadedPhotoId.current = undefined;
-        setPhoto(undefined);
-        setPhotoError('');
-      }} />}
-      {!!photoError && <ThemedText accessibilityRole="alert" style={styles.error}>{photoError}</ThemedText>}
-      <ThemedText type="smallBold">닉네임</ThemedText>
-      <TextInput accessibilityLabel="닉네임" value={nickname} onChangeText={(value) => {
-        setNickname(value);
-        setNicknameRejected(false);
-      }} editable={!busy} style={inputStyle} />
-      {!!nicknameError && <ThemedText accessibilityRole="alert" style={styles.error}>{nicknameError}</ThemedText>}
-      <ThemedText type="smallBold">성별</ThemedText>
-      <View style={styles.choices}>
-        <Choice label="남성" selected={gender === 'MALE'} disabled={busy} onPress={() => setGender('MALE')} />
-        <Choice label="여성" selected={gender === 'FEMALE'} disabled={busy} onPress={() => setGender('FEMALE')} />
-      </View>
-      {(!regions.length || !activeInterests.length) && (
-        loadingOptions ? <ActivityIndicator accessibilityLabel="지역 및 관심사 불러오는 중" /> : (
-          <>
-            <ThemedText accessibilityRole="alert">지역 또는 관심사 목록을 사용할 수 없어요.</ThemedText>
-            <Button title="목록 다시 시도" onPress={retryOptions} disabled={busy} />
-          </>
-        )
-      )}
+    <>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
+        <Pressable accessibilityRole="button" accessibilityLabel="프로필 사진 변경" disabled={busy}
+          style={styles.avatar} onPress={() => void pickPhoto()}>
+          {photo ? <Image source={{ uri: photo.uri }} style={styles.photo} /> :
+            <ProfilePhoto key={profile.profileImageKey} uri={myProfilePhotoEndpoint()} token={token}
+              label="현재 프로필 사진" size={96} />}
+          <View style={styles.cameraBadge}>
+            <View style={styles.camera}><View style={styles.lens} /></View>
+          </View>
+        </Pressable>
+        {photo && <Pressable accessibilityRole="button" disabled={busy} style={styles.undo} onPress={() => {
+          uploadedPhotoId.current = undefined;
+          setPhoto(undefined);
+          setPhotoError('');
+        }}>
+          <ThemedText type="small" themeColor="textSecondary">사진 변경 취소</ThemedText>
+        </Pressable>}
+        {!!photoError && <ThemedText accessibilityRole="alert" style={styles.error}>{photoError}</ThemedText>}
 
-      <ThemedText type="smallBold">동네 · {selectedRegion}</ThemedText>
-      {regionError && <ThemedText accessibilityRole="alert" style={styles.error}>현재 사용할 수 있는 동네를 다시 선택해 주세요.</ThemedText>}
-      {regions.length > 0 && (
-        <TextInput accessibilityLabel="동네 검색" placeholder="동네 이름 검색" placeholderTextColor={theme.textSecondary}
-          value={regionQuery} onChangeText={setRegionQuery} editable={!busy} style={inputStyle} />
-      )}
-      {query && regionMatches.length === 0 && <ThemedText>검색 결과가 없어요.</ThemedText>}
-      {regionMatches.map(({ value, label }) => (
-        <Choice key={value} label={label} selected={value === regionCode} disabled={busy} onPress={() => {
-          setRegionCode(value);
-          setRegionQuery('');
-        }} />
-      ))}
-      <ThemedText type="smallBold">관심사 · {interestIds.length}/5</ThemedText>
-      {interestError && <ThemedText accessibilityRole="alert" style={styles.error}>현재 선택할 수 있는 관심사를 1~5개 선택해 주세요.</ThemedText>}
-      <View style={styles.choices}>
-        {[...interests].map(([id, label]) => (
-          <Choice key={id} label={label} selected={interestIds.includes(id)}
-            disabled={busy || (!interestIds.includes(id) && (interestIds.length >= 5 || !activeInterests.some(({ value }) => value === id)))}
-            onPress={() => setInterestIds((ids) => ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id])} />
-        ))}
+        <View style={styles.field}>
+          <FieldTitle title="닉네임" hint={nameLength + '/12'} />
+          <TextInput accessibilityLabel="닉네임" value={nickname} onChangeText={value => {
+            setNickname(value);
+            setNicknameRejected(false);
+          }} editable={!busy} style={inputStyle} />
+          {!!nicknameError && <ThemedText accessibilityRole="alert" style={styles.error}>{nicknameError}</ThemedText>}
+        </View>
+        <View style={styles.field}>
+          <FieldTitle title="출생 연도" />
+          <View accessible accessibilityState={{ disabled: true }}
+            accessibilityLabel={'출생 연도 ' + (initial.birthYear ? initial.birthYear + '년' : '정보 없음') + ', 수정 불가'}
+            style={[styles.input, styles.row, { backgroundColor: theme.backgroundSelected }]}>
+            <ThemedText themeColor="textSecondary" style={{ flex: 1 }}>
+              {initial.birthYear ? initial.birthYear + '년' : '정보 없음'}
+            </ThemedText>
+            <DiscoveryIcon name="lock" size={19} color={theme.textSecondary} />
+          </View>
+        </View>
+        <View style={styles.field}>
+          <FieldTitle title="성별" />
+          <View style={styles.row}>
+            {(['MALE', 'FEMALE'] as const).map(value => {
+              const selected = gender === value;
+              return (
+                <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: selected }}
+                  disabled={busy} onPress={() => setGender(value)}
+                  style={[styles.gender, { backgroundColor: theme.backgroundElement }, selected && styles.selected]}>
+                  <ThemedText style={selected && styles.accent}>{value === 'MALE' ? '남성' : '여성'}</ThemedText>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+        {(!regions.length || !activeInterests.length) && (
+          loadingOptions ? <ActivityIndicator accessibilityLabel="지역 및 관심사 불러오는 중" /> : (
+            <>
+              <ThemedText accessibilityRole="alert">지역 또는 관심사 목록을 사용할 수 없어요.</ThemedText>
+              <Button title="목록 다시 시도" onPress={retryOptions} disabled={busy} />
+            </>
+          )
+        )}
+        <View style={styles.field}>
+          <FieldTitle title="동네" />
+          <NeighborhoodField value={selectedRegion} disabled={busy || !regions.length}
+            expanded={choosingRegion} onOpen={() => setChoosingRegion(true)} />
+          {regionError && <ThemedText accessibilityRole="alert" style={styles.error}>현재 사용할 수 있는 동네를 다시 선택해 주세요.</ThemedText>}
+        </View>
+        <View style={styles.field}>
+          <FieldTitle title="관심사" hint={interestIds.length + '/' + maxInterests} />
+          <InterestGrid interests={interests} interestIds={interestIds} setInterestIds={setInterestIds} busy={busy} />
+          {interestError && <ThemedText accessibilityRole="alert" style={styles.error}>현재 선택할 수 있는 관심사를 1~5개 선택해 주세요.</ThemedText>}
+        </View>
+        <View style={styles.field}>
+          <FieldTitle title="소개" hint={bio.length + '/150'} />
+          <TextInput accessibilityLabel="소개" value={bio} onChangeText={setBio} editable={!busy}
+            placeholder="나를 간단히 소개해 주세요" placeholderTextColor={theme.textSecondary}
+            multiline maxLength={150} style={[inputStyle, styles.bio]} />
+          {bioError && <ThemedText accessibilityRole="alert" style={styles.error}>소개는 150자 이내로 입력해 주세요.</ThemedText>}
+        </View>
+        {!!message && <ThemedText accessibilityRole="alert" style={styles.error}>{message}</ThemedText>}
+      </ScrollView>
+      <View style={[styles.footer, { borderColor: theme.backgroundElement }]}>
+        <Button title="취소" disabled={busy} onPress={() => dirty ? setConfirming(true) : onCancel()} />
+        <SignupPrimaryButton style={{ flex: 1 }} label={busy ? '처리 중…' : '저장'} disabled={busy || !canSave}
+          onPress={() => void save()} />
       </View>
-      <ThemedText type="smallBold">소개</ThemedText>
-      <TextInput accessibilityLabel="소개" value={bio} onChangeText={setBio} editable={!busy} multiline maxLength={150} style={inputStyle} />
-      {bioError && <ThemedText accessibilityRole="alert" style={styles.error}>소개는 150자 이내로 입력해 주세요.</ThemedText>}
-      {!!message && <ThemedText accessibilityRole="alert" style={styles.error}>{message}</ThemedText>}
-      <Button title={busy ? '처리 중…' : '저장'} disabled={busy || !canSave} onPress={() => void save()} />
-      <Button title="취소" disabled={busy} onPress={() => dirty ? setConfirming(true) : onCancel()} />
-    </ScrollView>
+      {confirming && (
+        <Modal transparent animationType="fade" onRequestClose={() => setConfirming(false)}>
+          <View style={styles.overlay}>
+            <View style={[styles.dialog, { backgroundColor: theme.background }]}>
+              <ThemedText accessibilityRole="header" style={styles.question}>저장하지 않고 나가시겠어요?</ThemedText>
+              <SignupPrimaryButton label="계속 수정" onPress={() => setConfirming(false)} />
+              <Button title="변경 취소" onPress={onCancel} />
+            </View>
+          </View>
+        </Modal>
+      )}
+      {choosingRegion && <SignupRegionSheet regions={regions} selected={regionCode} allowLocation
+        onClose={() => setChoosingRegion(false)}
+        onSelect={value => { setRegionCode(value); setChoosingRegion(false); }} />}
+    </>
   );
 }
 
-function Choice({ label, selected, disabled, onPress }: {
-  label: string; selected: boolean; disabled: boolean; onPress: () => void;
-}) {
-  const theme = useTheme();
-  return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected, disabled }} onPress={onPress} disabled={disabled}
-      style={[styles.input, { backgroundColor: selected ? theme.backgroundSelected : theme.backgroundElement }]}>
-      <ThemedText type={selected ? 'smallBold' : 'small'}>{label}</ThemedText>
-    </Pressable>
-  );
+function FieldTitle({ title, hint }: { title: string; hint?: string }) {
+  return <View style={styles.row}>
+    <ThemedText style={styles.label}>{title}</ThemedText>
+    {!!hint && <ThemedText type="small" themeColor="textSecondary">{hint}</ThemedText>}
+  </View>;
 }
 
 const styles = StyleSheet.create({
-  content: { padding: Spacing.four, gap: Spacing.two },
-  input: { minHeight: 44, justifyContent: 'center', padding: Spacing.two, borderRadius: Spacing.two },
-  photo: { width: 88, height: 88, borderRadius: 44 },
-  error: { color: '#D9462F' },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  content: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28, gap: 20, width: '100%', maxWidth: 480, alignSelf: 'center' },
+  field: { gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  label: { flex: 1, fontSize: 15, fontWeight: '700' },
+  input: { minHeight: 48, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 10, fontSize: 16 },
+  bio: { minHeight: 96, textAlignVertical: 'top' },
+  avatar: { alignSelf: 'center' },
+  photo: { width: 96, height: 96, borderRadius: 48 },
+  cameraBadge: { position: 'absolute', right: 0, bottom: 0, width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: '#FFF', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FF6247' },
+  camera: { width: 17, height: 13, borderWidth: 1.5, borderColor: '#FFF', borderRadius: 3, alignItems: 'center', justifyContent: 'center' },
+  lens: { width: 6, height: 6, borderWidth: 1, borderColor: '#FFF', borderRadius: 3 },
+  undo: { alignSelf: 'center', padding: 8, marginVertical: -10 },
+  gender: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent', borderRadius: 10 },
+  selected: { backgroundColor: '#FFF1ED', borderColor: SignupColors.accent },
+  accent: { color: SignupColors.accentText, fontWeight: '700' },
+  error: { color: SignupColors.accentText, fontSize: 14 },
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, backgroundColor: 'rgba(0,0,0,0.4)' },
+  dialog: { width: '100%', maxWidth: 350, padding: 22, gap: 10, borderRadius: 22 },
+  question: { textAlign: 'center', fontSize: 18, fontWeight: '700', marginVertical: 10 },
+  footer: { flexDirection: 'row', paddingHorizontal: 20, paddingVertical: 12, gap: 10, borderTopWidth: StyleSheet.hairlineWidth },
 });

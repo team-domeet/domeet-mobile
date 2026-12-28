@@ -1,11 +1,12 @@
-import { Link, Redirect, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Link, Redirect, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Button, ScrollView, StyleSheet } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SettingsButton as Button, SettingsHeader } from '@/components/settings-ui';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { SignupColors } from '@/constants/theme';
 import { useMemberSession } from '@/features/auth/member-session';
 import { getMatchVoteStatus, MatchingRequestError, submitMatchVote, type MatchVoteStatus, type VoteChoice } from '@/features/matching/matching-api';
 import { PublicGroupProfiles } from '@/features/profile/public-group-profiles';
@@ -26,8 +27,8 @@ export default function MatchVoteRoute() {
   if (session?.type !== 'authenticated' && refreshStatus === 'idle') return <Redirect href="/" />;
   return (
     <ThemedView style={styles.screen}>
-      <Stack.Screen options={{ headerShown: true, title: '매칭 투표' }} />
-      <SafeAreaView style={styles.screen} edges={['bottom']}>
+      <SettingsHeader title="매칭 투표" />
+      <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom']}>
         {!Number.isSafeInteger(matchId) ? <ThemedText>올바르지 않은 투표예요.</ThemedText> :
           session?.type === 'authenticated' ? (
             <MatchVote key={`${session.accessToken}:${matchId}`} token={session.accessToken}
@@ -124,13 +125,13 @@ function MatchVote({ token, matchId, refreshSession }: {
       {!vote && !error && <ActivityIndicator accessibilityLabel="투표 현황 불러오는 중" />}
       {vote && (
         <>
-          <ThemedText type="subtitle">{vote.status === 'VOTING' && seconds === 0 ? '투표 마감' : labels[vote.status]}</ThemedText>
-          {vote.status === 'VOTING' && <ThemedText>남은 시간 {Math.floor(seconds / 3600)}시간 {Math.floor(seconds / 60) % 60}분 {seconds % 60}초</ThemedText>}
-          <ThemedText>내 선택 · {vote.myChoice === 'APPROVE' ? '찬성' : vote.myChoice === 'REJECT' ? '반대' : '기록 없음'}</ThemedText>
+          <ThemedText style={styles.title}>{vote.status === 'VOTING' && seconds === 0 ? '투표 마감' : labels[vote.status]}</ThemedText>
+          {vote.status === 'VOTING' && <ThemedText style={styles.accent}>남은 시간 {Math.floor(seconds / 3600)}시간 {Math.floor(seconds / 60) % 60}분 {seconds % 60}초</ThemedText>}
+          <ThemedText type="small" themeColor="textSecondary">내 선택 · {vote.myChoice === 'APPROVE' ? '찬성' : vote.myChoice === 'REJECT' ? '반대' : '기록 없음'}</ThemedText>
           {vote.groups.map((group) => (
             <ThemedView key={group.groupId} type="backgroundElement" style={styles.card}>
               <Link href={{ pathname: '/groups/[id]', params: { id: String(group.groupId) } }}>
-                <ThemedText type="smallBold">{group.groupName ?? '그룹 ' + group.groupId} ›</ThemedText>
+                <ThemedText style={styles.name}>{group.groupName ?? '그룹 ' + group.groupId} ›</ThemedText>
               </Link>
               {!!group.groupDescription && <ThemedText type="small" numberOfLines={3}>{group.groupDescription}</ThemedText>}
               <ThemedText>찬성 {group.approveCount} / 유효 투표자 {group.eligibleVoterCount}명</ThemedText>
@@ -139,12 +140,16 @@ function MatchVote({ token, matchId, refreshSession }: {
             </ThemedView>
           ))}
           {canVote ? (
-            <>
-              <Button title={vote.myChoice === 'APPROVE' ? '찬성 선택됨' : '찬성'} disabled={busy || vote.myChoice === 'APPROVE'}
-                onPress={() => run.current?.('APPROVE')} />
-              <Button title={vote.myChoice === 'REJECT' ? '반대 선택됨' : '반대'} disabled={busy || vote.myChoice === 'REJECT'}
-                onPress={() => run.current?.('REJECT')} />
-            </>
+            <View style={styles.choices}>
+              {(['APPROVE', 'REJECT'] as const).map(choice => {
+                const selected = vote.myChoice === choice;
+                return <Pressable key={choice} accessibilityRole="radio" accessibilityState={{ checked: selected }}
+                  disabled={busy || selected} onPress={() => run.current?.(choice)}
+                  style={[styles.choice, selected && styles.selected]}>
+                  <ThemedText style={selected && styles.accent}>{choice === 'APPROVE' ? '찬성' : '반대'}</ThemedText>
+                </Pressable>;
+              })}
+            </View>
           ) : vote.status === 'VOTING' && seconds > 0 ? <ThemedText>현재 투표는 현황만 확인할 수 있어요.</ThemedText> : null}
           {vote.status === 'MATCHED' && <Link href="/chat"><ThemedText type="linkPrimary">채팅 목록 열기</ThemedText></Link>}
         </>
@@ -156,6 +161,12 @@ function MatchVote({ token, matchId, refreshSession }: {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { flexGrow: 1, padding: Spacing.four, gap: Spacing.three },
-  card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.two },
+  content: { padding: 20, gap: 12 },
+  title: { fontSize: 22, lineHeight: 30, fontWeight: '700' },
+  accent: { color: SignupColors.accentText, fontWeight: '700' },
+  name: { fontSize: 17, fontWeight: '700' },
+  card: { padding: 16, borderRadius: 16, gap: 8 },
+  choices: { flexDirection: 'row', gap: 10 },
+  choice: { flex: 1, minHeight: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#CBD1DA' },
+  selected: { borderColor: SignupColors.accent, backgroundColor: '#FFF1ED' },
 });
