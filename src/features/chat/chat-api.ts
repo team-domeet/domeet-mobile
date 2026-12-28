@@ -25,6 +25,7 @@ export type ChatMessage = {
   imageCount: number;
   deleted?: boolean;
   canDelete?: boolean;
+  senderBlocked?: boolean;
 };
 
 export type OutgoingMessage = { clientMessageId: string; content: string };

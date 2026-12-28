@@ -26,6 +26,7 @@ export default function AccountSettingsRoute() {
               <SettingsLink href="/social-accounts" label="소셜 계정 연결" />
               <SettingsLink href="/notifications" label="알림함 및 알림 설정" />
               <SettingsLink href="/sanction-notices" label="제재 알림" />
+              <SettingsLink href="/blocked-users" label="차단 목록" />
             </View>
             <View style={[styles.section, styles.divided, { borderColor: theme.backgroundElement }]}>
               <ThemedText accessibilityRole="header" themeColor="textSecondary" style={styles.heading}>멤버 프로필 공개 범위</ThemedText>
@@ -52,7 +53,7 @@ export default function AccountSettingsRoute() {
 }
 
 function SettingsLink({ href, label }: {
-  href: '/social-accounts' | '/notifications' | '/sanction-notices';
+  href: '/social-accounts' | '/notifications' | '/sanction-notices' | '/blocked-users';
   label: string;
 }) {
   const theme = useTheme();
