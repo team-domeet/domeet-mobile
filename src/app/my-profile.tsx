@@ -1,4 +1,4 @@
-import { Link, Redirect, Stack } from 'expo-router';
+import { Link, Redirect, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Button, RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -35,7 +35,8 @@ export default function MyProfileRoute() {
 
 function ProfileDetails({ token, onExpired }: { token: string; onExpired: () => Promise<void> }) {
   const [attempt, setAttempt] = useState(0);
-  const [editing, setEditing] = useState(false);
+  const { edit } = useLocalSearchParams<{ edit?: string }>();
+  const [editing, setEditing] = useState(edit === '1');
   const [result, setResult] = useState<{
     attempt: number;
     profile?: MyProfile;

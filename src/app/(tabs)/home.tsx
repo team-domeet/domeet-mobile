@@ -1,9 +1,11 @@
 import { Link, useFocusEffect } from 'expo-router';
+import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Button, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Button, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { DomeetWordmark } from '@/components/domeet-wordmark';
+import { DomeetWordmark, wordmarkRow } from '@/components/domeet-wordmark';
+import { interestIcons } from '@/components/interest-grid';
 import { DiscoveryIcon } from '@/components/discovery-icon';
 import { hasUnreadNotifications, NotificationRequestError } from '@/features/notifications/notification-api';
 import { ThemedText } from '@/components/themed-text';
@@ -11,9 +13,10 @@ import { ThemedView } from '@/components/themed-view';
 import { SignupColors } from '@/constants/theme';
 import { useMemberSession } from '@/features/auth/member-session';
 import { CurrentSessionLogout } from '@/features/auth/current-session-logout';
-import { countDiscoveryFilters, DiscoveryFilterModal, type FilterSection } from '@/features/groups/discovery-filter-modal';
+import { countDiscoveryFilters, DiscoveryFilterModal, filterTitles, type FilterSection } from '@/features/groups/discovery-filter-modal';
 import { getDiscoveryFilter, getDiscoveryOptions, GroupRequestError, saveDiscoveryFilter,
   type DiscoveryFilter, type DiscoveryOptions } from '@/features/groups/group-api';
+import { DiscoveryPreview } from '@/features/groups/discovery-preview';
 import { GroupDiscoveryList } from '@/features/groups/group-discovery-list';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -38,8 +41,35 @@ export default function HomeScreen() {
   );
 }
 
+const previewKey = 'dev.discovery.preview';
+
 function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => Promise<void> }) {
+  const [previewEnabled, setPreviewEnabled] = useState(false);
+  const previewChanged = useRef(false);
+  useEffect(() => {
+    if (!__DEV__) return;
+    let active = true;
+    const stored = Platform.OS === 'web'
+      ? Promise.resolve().then(() => localStorage.getItem(previewKey))
+      : SecureStore.getItemAsync(previewKey);
+    void stored.then(value => {
+      if (active && !previewChanged.current) setPreviewEnabled(value === 'on');
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  function setPreview(enabled: boolean) {
+    if (!__DEV__) return;
+    previewChanged.current = true;
+    setPreviewEnabled(enabled);
+    const value = enabled ? 'on' : 'off';
+    const save = Platform.OS === 'web'
+      ? Promise.resolve().then(() => localStorage.setItem(previewKey, value))
+      : SecureStore.setItemAsync(previewKey, value);
+    void save.catch(() => console.warn('미리보기 설정을 저장하지 못했어요.'));
+  }
   const [search, setSearch] = useState('');
+  const preview = __DEV__ && previewEnabled && !search.trim();
   const [applied, setApplied] = useState<DiscoveryFilter>();
   const [options, setOptions] = useState<DiscoveryOptions>();
   const [editing, setEditing] = useState<FilterSection>();
@@ -104,23 +134,41 @@ function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => P
   }
 
   function openFilter(section: FilterSection = 'all') {
+    if (request.current) return;
     Keyboard.dismiss();
     setError('');
     setEditing(section);
   }
+  function clearFilter(section: Exclude<FilterSection, 'all'>) {
+    if (!applied || request.current) return;
+    Keyboard.dismiss();
+    const reset = {
+      region: { regionCodes: [] },
+      age: { minAge: null, maxAge: null },
+      gender: { gender: 'ALL' as const },
+      interests: { interestIds: [] },
+    };
+    void apply({ ...applied, ...reset[section] });
+  }
+
+  const interests = applied?.interestIds.map(id => options?.interests.find(item => item.id === id)?.name ?? '관심사') ?? [];
+  const interestLabel = interests.slice(0, 3).map(label => interestIcons.get(label) ?? '✨').join(' ')
+    + (interests.length > 3 ? ' +' + (interests.length - 3) : '');
   const labels = applied?.regionCodes.map((code) => options?.regions.find((region) => region.code === code)?.name ?? code) ?? [];
   const chips = applied ? [
     { key: 'region', label: name ? '전국 검색' : labels.length ? labels[0] + (labels.length > 1 ? ' 외 ' + (labels.length - 1) : '') : '지역', active: !name && labels.length > 0 },
     { key: 'age', label: applied.minAge === null ? '나이' : applied.minAge + '~' + (applied.maxAge === 60 ? '60+' : applied.maxAge) + '세', active: applied.minAge !== null },
     { key: 'gender', label: { ALL: '성별', MALE: '남자', FEMALE: '여자', MIXED: '혼성' }[applied.gender], active: applied.gender !== 'ALL' },
-    { key: 'interests', label: applied.interestIds.length ? '관심사 ' + applied.interestIds.length : '관심사', active: !!applied.interestIds.length },
+    { key: 'interests', label: interestLabel, active: !!applied.interestIds.length },
   ] as const : [];
   const count = applied ? countDiscoveryFilters(applied) : 0;
   return (
     <>
       <View style={styles.header}>
-        <View style={styles.brand}>
-          <DomeetWordmark size={30} color={theme.text} />
+        <View style={[wordmarkRow.centered, styles.brand]}>
+          <Pressable disabled={!__DEV__} onLongPress={() => { setSearch(''); setPreview(!preview); }} hitSlop={6}>
+            <DomeetWordmark size={30} color={theme.text} />
+          </Pressable>
           <Link href="/notifications" asChild>
             <Pressable accessibilityLabel={unread ? '알림함, 새 알림 있음' : '알림함'} style={styles.bell}>
               <DiscoveryIcon name="bell" size={25} color={theme.text} />
@@ -147,17 +195,28 @@ function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => P
         {!!chips.length && <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.chips}>
           {chips.filter(chip => chip.key === 'region' || chip.active).map(({ key, label, active }) => (
-            <Pressable key={key} hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="button" accessibilityState={{ selected: active }}
-              onPress={() => openFilter(key)}
-              style={[styles.chip, { backgroundColor: active ? '#FFF1ED' : fieldColor }]}>
-              {key === 'region' && <DiscoveryIcon name="pin" size={15} color={theme.text} />}
-              <ThemedText type="small" style={[styles.chipText, active && styles.accent]}>{label}</ThemedText>
-              <DiscoveryIcon name="down" size={14} color={active ? SignupColors.accentText : theme.textSecondary} />
-            </Pressable>
+            <View key={key} style={[styles.chip, { backgroundColor: active ? '#FFF1ED' : fieldColor }]}>
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} disabled={saving}
+                accessibilityLabel={(key === 'interests' ? '관심사 ' + interests.join(', ') : label) + ' 선택'}
+                onPress={() => openFilter(key)} hitSlop={{ top: 6, bottom: 6 }}
+                style={[styles.chipBody, !active && { paddingRight: 10 }]}>
+                {key === 'region' && <DiscoveryIcon name="pin" size={15} color={theme.text} />}
+                <ThemedText type="small" style={[styles.chipText, active && styles.accent]}>{label}</ThemedText>
+                {!active && <DiscoveryIcon name="down" size={14} color={theme.textSecondary} />}
+              </Pressable>
+              {active && <Pressable accessibilityRole="button" accessibilityLabel={filterTitles[key] + ' 필터 해제'}
+                disabled={saving} onPress={() => clearFilter(key)} hitSlop={{ top: 6, bottom: 6 }} style={styles.remove}>
+                <ThemedText style={[styles.accent, styles.cross]}>×</ThemedText>
+              </Pressable>}
+            </View>
           ))}
+          {__DEV__ && preview && <Pressable onPress={() => setPreview(false)} style={styles.chip} accessibilityRole="button" accessibilityLabel="미리보기 종료">
+            <ThemedText type="small" style={styles.accent}>미리보기 ×</ThemedText>
+          </Pressable>}
         </ScrollView>}
+        {!editing && !!error && <ThemedText type="small" accessibilityRole="alert" style={styles.accent}>{error}</ThemedText>}
       </View>
-      {failed ? <View style={styles.header}>
+      {__DEV__ && preview ? <DiscoveryPreview /> : failed ? <View style={styles.header}>
         <ThemedText accessibilityRole="alert">탐색 설정을 불러오지 못했어요.</ThemedText>
         <Button title="다시 시도" onPress={() => { setFailed(false); setAttempt((value) => value + 1); }} />
       </View> : applied && options ? (
@@ -165,7 +224,7 @@ function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => P
           onExpired={onExpired} onChangeFilter={() => openFilter()} />
       ) : <ActivityIndicator accessibilityLabel="탐색 필터 불러오는 중" />}
       {editing && applied && options && <DiscoveryFilterModal token={token} onExpired={onExpired} section={editing} initial={applied} options={options} busy={saving}
-        error={error} onClose={() => setEditing(undefined)} onApply={(filter) => void apply(filter)} />}
+        error={error} onClose={() => { setError(''); setEditing(undefined); }} onApply={(filter) => void apply(filter)} />}
     </>
   );
 }
@@ -173,7 +232,7 @@ function DiscoveryHome({ token, onExpired }: { token: string; onExpired: () => P
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   header: { paddingHorizontal: 14, paddingTop: 4, gap: 4 },
-  brand: { alignItems: 'center', justifyContent: 'center', minHeight: 48, marginBottom: 6 },
+  brand: { marginBottom: 6 },
   bell: { position: 'absolute', right: -6, marginTop: 7, width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
   dot: { position: 'absolute', right: 7, top: 7, width: 8, height: 8, borderRadius: 4, backgroundColor: '#FF453A' },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center' },
@@ -183,7 +242,10 @@ const styles = StyleSheet.create({
   clear: { fontSize: 22 },
   filter: { width: 38, minHeight: 38, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   chips: { gap: 7, paddingVertical: 6 },
-  chip: { flexDirection: 'row', gap: 4, alignItems: 'center', paddingHorizontal: 10, borderRadius: 16, minHeight: 32 },
+  chip: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, minHeight: 32 },
+  chipBody: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 10, minHeight: 32 },
+  remove: { alignItems: 'center', justifyContent: 'center', width: 26, minHeight: 32, paddingRight: 3 },
+  cross: { fontSize: 17, lineHeight: 20, fontWeight: '500' },
   chipText: { fontSize: 13, fontWeight: '600' },
   accent: { color: SignupColors.accentText },
 });

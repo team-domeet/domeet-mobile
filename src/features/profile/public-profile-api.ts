@@ -2,6 +2,9 @@ import { getApiEndpoint } from '@/features/auth/auth-endpoint';
 
 export type PublicMemberProfile = {
   nickname: string;
+  isLeader: boolean;
+  age?: number;
+  gender?: 'MALE' | 'FEMALE';
   profileImageKey: string;
   bio: string | null;
   interests: { id: number; name: string }[];

@@ -1,6 +1,10 @@
 import { Image } from 'expo-image';
 import { StyleSheet, View } from 'react-native';
 
+export const wordmarkRow = StyleSheet.create({
+  centered: { alignItems: 'center', justifyContent: 'center', minHeight: 48 },
+});
+
 export function DomeetWordmark({ size = 60, color = '#080808' }: { size?: number; color?: string }) {
   // Center the lettering independently of the two rays extending to the right.
   const scale = size / 128;

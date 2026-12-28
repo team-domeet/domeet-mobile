@@ -22,7 +22,7 @@ export type ProfileChanges = {
 };
 
 async function request<T>(token: string, signal: AbortSignal, path = '', method = 'GET',
-  payload?: FormData | ProfileChanges): Promise<T | 'expired' | 'unavailable' | 'invalid'> {
+  payload?: FormData | ProfileChanges | ProfileVisibility): Promise<T | 'expired' | 'unavailable' | 'invalid'> {
   const url = getApiEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, `users/me/profile${path}`);
   if (!url) throw new Error('Missing profile endpoint');
 
@@ -64,4 +64,10 @@ export function updateMyProfile(token: string, changes: ProfileChanges, signal: 
 
 export function uploadMyProfilePhoto(token: string, photo: FormData, signal: AbortSignal) {
   return request<{ photoId: string }>(token, signal, '/photos', 'POST', photo);
+}
+
+export type ProfileVisibility = { agePublic: boolean; genderPublic: boolean };
+
+export function profileVisibility(token: string, signal: AbortSignal, changes?: ProfileVisibility) {
+  return request<ProfileVisibility>(token, signal, '/visibility', changes ? 'PUT' : 'GET', changes);
 }

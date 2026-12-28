@@ -1,12 +1,13 @@
-import { Link, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Button } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ThemedText } from '@/components/themed-text';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { SignupColors } from '@/constants/theme';
 import { getMyGroups } from '@/features/groups/group-api';
 import { useGroupResource } from '@/features/groups/use-group-resource';
 
-import { createMatchRequest, MatchingRequestError } from './matching-api';
+import { createMatchRequest, listActiveMatchVotes, MatchingRequestError } from './matching-api';
 
 const failureMessages: Record<string, string> = {
   MATCH_REQUEST_GROUP_NOT_AVAILABLE: '참여 신청할 수 있는 내 그룹이 없어요.',
@@ -19,13 +20,27 @@ const failureMessages: Record<string, string> = {
   MATCH_TARGET_NOT_FOUND: '신청할 그룹을 찾을 수 없어요.',
 };
 
-export function MatchRequestAction({ token, groupId, refreshSession }: {
+export function MatchRequestAction({ targetCount, token, groupId, refreshSession }: {
+  targetCount: number;
   token: string;
   groupId: number;
   refreshSession: () => Promise<void>;
 }) {
   const router = useRouter();
-  const load = useCallback((signal: AbortSignal) => getMyGroups(token, signal), [token]);
+  const load = useCallback(async (signal: AbortSignal) => {
+    const mine = await getMyGroups(token, signal);
+    if (!mine.selectedGroupId || mine.selectedGroupId === groupId) return {...mine, vote: undefined};
+    try {
+      const {votes} = await listActiveMatchVotes(token, signal);
+      const vote = votes.find(v =>
+        (v.requesterGroupId === mine.selectedGroupId && v.targetGroupId === groupId) ||
+        (v.targetGroupId === mine.selectedGroupId && v.requesterGroupId === groupId));
+      return {...mine, vote};
+    } catch (error) {
+      if (!signal.aborted && error instanceof MatchingRequestError && error.status === 401) await refreshSession();
+      throw error;
+    }
+  }, [token, groupId, refreshSession]);
   const { state, reload, update, saving, actionError } = useGroupResource(load, refreshSession);
   const [confirming, setConfirming] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -33,26 +48,22 @@ export function MatchRequestAction({ token, groupId, refreshSession }: {
     ? state.data.groups.find((group) => group.groupId === state.data.selectedGroupId) : undefined;
 
   if (state.status === 'loading') return <ActivityIndicator accessibilityLabel="선택 그룹 확인 중" />;
-  if (state.status !== 'ready') return <Button title="신청 그룹 다시 확인" onPress={reload} />;
+  if (state.status !== 'ready') return <MeetingButton label="신청 상태 다시 확인" onPress={reload} />;
+  const vote = state.data.vote;
+  if (vote) return <MeetingButton label={vote.hasVoted ? '투표 현황 보기' : '투표하기'}
+    onPress={() => router.push({pathname:'/match-votes/[id]',params:{id:String(vote.matchRequestId)}})} />;
   if (!selected || selected.groupId === groupId) {
-    return (
-      <>
-        <ThemedText>{selected ? '현재 선택한 내 그룹이에요.' : '참여 신청하려면 먼저 내 그룹을 선택해 주세요.'}</ThemedText>
-        <Link href="/my-page"><ThemedText type="linkPrimary">내 그룹 확인</ThemedText></Link>
-      </>
-    );
+    return <MeetingButton label={selected ? '내 그룹 보기' : '내 그룹 선택하기'} onPress={() => router.push('/my-page')} />;
   }
-
-  return (
-    <>
-      <ThemedText>신청 그룹 · {selected.name}</ThemedText>
-      {selected.memberCount < 2 && <ThemedText>그룹원이 2명 이상이어야 신청할 수 있어요.</ThemedText>}
-      {feedback ? <ThemedText accessibilityRole="alert">{feedback}</ThemedText> :
-        actionError && <ThemedText accessibilityRole="alert">참여 신청 결과를 확인하지 못했어요. 알림함에서 확인해 주세요.</ThemedText>}
-      {confirming ? (
-        <>
-          <ThemedText>신청하면 양쪽 그룹 투표가 즉시 시작되고 취소할 수 없어요.</ThemedText>
-          <Button title="신청 확인" disabled={saving || !(selected.memberCount >= 2)} onPress={() => void update(async (signal) => {
+  return <>
+    {(feedback || actionError) && <Text accessibilityRole="alert">{feedback || '신청 결과를 알림함에서 확인해 주세요.'}</Text>}
+    <MeetingButton onPress={() => {
+      if (selected.memberCount < 2 || targetCount < 2) {
+        Alert.alert('만남 신청', '양쪽 그룹 모두 2명 이상이어야 신청할 수 있어요.');
+      } else setConfirming(true);
+    }} />
+    {confirming && <MeetingSheet name={selected.name} saving={saving} cancel={() => setConfirming(false)}
+      confirm={() => void update(async (signal) => {
             setFeedback('');
             const latest = await getMyGroups(token, signal);
             if (latest.selectedGroupId !== selected.groupId) {
@@ -80,10 +91,35 @@ export function MatchRequestAction({ token, groupId, refreshSession }: {
               setConfirming(false);
               throw error;
             }
-          })} />
-          <Button title="취소" disabled={saving} onPress={() => setConfirming(false)} />
-        </>
-      ) : <Button title="참여 신청" disabled={saving || !(selected.memberCount >= 2)} onPress={() => setConfirming(true)} />}
-    </>
-  );
+          }).finally(() => setConfirming(false))} />}
+  </>;
 }
+
+export function MeetingButton({label='만남 신청', onPress, disabled}: {
+  label?: string; onPress: () => void; disabled?: boolean;
+}) {
+  return <Pressable accessibilityRole="button" disabled={disabled} style={styles.button} onPress={onPress}>
+    <Text style={{color:'white',fontSize:16,fontWeight:'700'}}>{label}</Text>
+  </Pressable>;
+}
+
+export function MeetingSheet({name, saving, cancel, confirm}: {
+  name: string; saving?: boolean; cancel: () => void; confirm: () => void;
+}) {
+  return <Modal transparent animationType="slide" onRequestClose={() => { if (!saving) cancel(); }}>
+    <View style={{flex:1,backgroundColor:'#0006',justifyContent:'flex-end'}}>
+      <Pressable style={{flex:1}} disabled={saving} onPress={cancel}/>
+      <SafeAreaView edges={['bottom']} style={styles.sheet}>
+        <Text style={{color:'#171B25',fontWeight:'800',fontSize:21}}>이 그룹과 만나볼까요?</Text>
+        <Text style={{color:'#4D596B',lineHeight:23}}>신청 그룹 · {name}{'\n'}신청하면 양쪽 그룹의 투표가 바로 시작돼요. 신청 후에는 취소할 수 없어요.</Text>
+        <MeetingButton label={saving?'신청 중…':'투표 시작하기'} disabled={saving} onPress={confirm}/>
+        <Pressable disabled={saving} style={{alignSelf:'center',padding:10}} onPress={cancel}><Text style={{color:'#525E71'}}>취소</Text></Pressable>
+      </SafeAreaView>
+    </View>
+  </Modal>;
+}
+
+const styles = StyleSheet.create({
+  button:{backgroundColor:SignupColors.accent,minHeight:52,borderRadius:15,justifyContent:'center',alignItems:'center'},
+  sheet:{backgroundColor:'white',padding:22,borderTopLeftRadius:24,borderTopRightRadius:24,gap:14},
+});

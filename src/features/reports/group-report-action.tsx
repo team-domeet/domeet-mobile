@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button } from 'react-native';
+import { Pressable, Text } from 'react-native';
 
 import { getOwnReportStatus, reportGroup, ReportRequestError } from './report-api';
 import { ReportPanel } from './report-panel';
@@ -12,7 +12,10 @@ export function GroupReportAction({ token, groupId, refreshSession }: {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button title="그룹 신고" onPress={() => setOpen(true)} />
+      <Pressable accessibilityLabel="그룹 신고" accessibilityRole="button" onPress={() => setOpen(true)}
+        style={{width:40,height:40,borderRadius:20,backgroundColor:'#0006',alignItems:'center',justifyContent:'center'}}>
+        <Text style={{color:'white',fontSize:17}}>•••</Text>
+      </Pressable>
       {open && (
         <ReportPanel
           title="그룹 신고"

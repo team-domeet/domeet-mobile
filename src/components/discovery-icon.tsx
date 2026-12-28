@@ -1,6 +1,9 @@
 import { Image } from 'expo-image';
 
 const icons = {
+  settings: require('@/assets/images/discovery/settings.svg'),
+  history: require('@/assets/images/discovery/history.svg'),
+  vote: require('@/assets/images/discovery/vote.svg'),
   map: require('@/assets/images/discovery/map.svg'),
   list: require('@/assets/images/discovery/list.svg'),
   bell: require('@/assets/images/discovery/bell.svg'),
@@ -12,6 +15,7 @@ const icons = {
   homeOutline: require('@/assets/images/discovery/home-outline.svg'),
   chat: require('@/assets/images/discovery/chat.svg'),
   home: require('@/assets/images/discovery/home.svg'),
+  people: require('@/assets/images/discovery/people.svg'),
   gender: require('@/assets/images/discovery/gender.svg'),
   user: require('@/assets/images/discovery/user.svg'),
   down: require('@/assets/images/discovery/down.svg'),

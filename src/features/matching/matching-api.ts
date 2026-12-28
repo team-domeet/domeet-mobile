@@ -61,3 +61,18 @@ export function listActiveMatchVotes(token: string, signal: AbortSignal): Promis
 export async function submitMatchVote(token: string, matchRequestId: number, choice: VoteChoice, signal: AbortSignal) {
   await request(token, `match-requests/${matchRequestId}/votes`, signal, 'POST', choice);
 }
+
+export type CompletedMatchVote = {
+  matchRequestId: number;
+  myGroupName: string;
+  targetGroupName: string;
+  myChoice: VoteChoice;
+  status: Exclude<MatchVoteStatus['status'], 'VOTING'>;
+  voteEndedAt: string;
+};
+
+export function listMatchHistory(token: string, signal: AbortSignal, cursor?: string):
+  Promise<{ votes: CompletedMatchVote[]; nextCursor: string | null }> {
+  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+  return request(token, 'users/me/match-votes' + query, signal, 'GET');
+}

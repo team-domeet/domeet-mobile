@@ -1,11 +1,12 @@
+import { SettingsButton as Button, SettingsHeader, SettingsEmpty } from '@/components/settings-ui';
 import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Button, FlatList, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { ChatRequestError, listChatRooms } from '@/features/chat/chat-api';
 
 import { listNotifications, markNotificationRead, NotificationRequestError, type InboxNotification } from './notification-api';
@@ -16,6 +17,7 @@ import { PushPreferenceAction } from './push-preference-action';
 type Props = { token: string; onExpired: () => void };
 
 export function NotificationInboxScreen({ token, onExpired }: Props) {
+  const theme = useTheme();
   const router = useRouter();
   const [items, setItems] = useState<InboxNotification[]>([]);
   const [beforeId, setBeforeId] = useState<number | null>(null);
@@ -107,20 +109,20 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
 
   return (
     <ThemedView style={styles.screen}>
-      <SafeAreaView style={styles.screen}>
+      <SettingsHeader title={selected ? '알림 상세' : '알림함'} />
+      <SafeAreaView edges={['left', 'right', 'bottom']} style={styles.screen}>
         <ThemedView style={styles.section}>
-          <Link href="/home" dismissTo><ThemedText type="link">홈</ThemedText></Link>
-          <ThemedText type="subtitle">알림함</ThemedText>
           {!selected && <>
             <PushPreferenceAction token={token} onExpired={onExpired} />
             <PushPermissionAction />
+            <ThemedText themeColor="textSecondary" style={[styles.heading, { borderColor: theme.backgroundElement }]}>받은 알림</ThemedText>
           </>}
           {!!error && <ThemedText accessibilityRole="alert">{error}</ThemedText>}
           {!!error && !selected && <Button title="목록 다시 불러오기" onPress={() => void load()} />}
         </ThemedView>
         {selected ? (
           <ScrollView contentContainerStyle={styles.section}>
-            <ThemedText type="smallBold">{selected.title}</ThemedText>
+            <ThemedText style={styles.title}>{selected.title}</ThemedText>
             <ThemedText>{selected.body}</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">{new Date(selected.createdAt).toLocaleString()}</ThemedText>
             {selected.sanctionId && selected.type.startsWith('SANCTION_') && (
@@ -155,20 +157,23 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
           <FlatList
             data={items}
             keyExtractor={(item) => String(item.id)}
-            contentContainerStyle={styles.section}
+            contentContainerStyle={styles.list}
             refreshing={busy}
             onRefresh={() => void load()}
             ListEmptyComponent={busy && !loaded ? <ActivityIndicator accessibilityLabel="알림 불러오는 중" /> : loaded && !error ? (
-              <ThemedText>알림이 없어요.</ThemedText>
+              <SettingsEmpty>아직 받은 알림이 없어요</SettingsEmpty>
             ) : undefined}
             ListFooterComponent={beforeId !== null ? (
               <Button title="이전 알림 보기" disabled={busy} onPress={() => void load(beforeId)} />
             ) : undefined}
             renderItem={({ item }) => (
               <Pressable accessibilityRole="button" disabled={busy} onPress={() => open(item)}>
-                <ThemedView type={item.readAt ? 'backgroundElement' : 'backgroundSelected'} style={styles.item}>
-                  <ThemedText type="smallBold">{item.title}{!item.readAt && ' · 미확인'}</ThemedText>
-                  <ThemedText numberOfLines={2}>{item.body}</ThemedText>
+                <ThemedView style={[styles.item, { borderColor: theme.backgroundElement }]}>
+                  <ThemedText style={{ fontWeight: item.readAt ? '500' : '700' }}>
+                    {!item.readAt && <ThemedText accessibilityLabel="미확인" style={{ color: '#FF6247', fontSize: 11 }}>●  </ThemedText>}
+                    {item.title}
+                  </ThemedText>
+                  <ThemedText themeColor="textSecondary" numberOfLines={2} style={{ fontSize: 15 }}>{item.body}</ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">{new Date(item.createdAt).toLocaleString()}</ThemedText>
                 </ThemedView>
               </Pressable>
@@ -182,6 +187,9 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  section: { padding: Spacing.four, gap: Spacing.three },
-  item: { padding: Spacing.three, gap: Spacing.one, borderRadius: Spacing.three },
+  section: { paddingHorizontal: 22, paddingTop: 8, gap: 12 },
+  list: { paddingHorizontal: 22, paddingBottom: 28 },
+  title: { fontSize: 20, lineHeight: 28, fontWeight: '700' },
+  heading: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 18, marginTop: 6, fontSize: 13, fontWeight: '600' },
+  item: { paddingVertical: 16, gap: 5, borderBottomWidth: StyleSheet.hairlineWidth },
 });
