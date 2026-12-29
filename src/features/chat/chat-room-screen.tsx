@@ -31,6 +31,11 @@ function isAppActive() {
   return AppState.currentState === 'active' || AppState.currentState === null;
 }
 
+// 이전 서버가 작성 여부를 보내지 않으면 차단을 표시하지 않는다.
+function canBlockSender(message: ChatMessage | null): message is ChatMessage & { senderUserId: number } {
+  return message?.isMine === false && message.senderUserId != null && !message.deleted && !message.senderBlocked;
+}
+
 function mergeSyncedMessages(previous: ChatMessage[], incoming: ChatMessage[]) {
   if (incoming.length === 0) return previous;
   const received = new Set(incoming.map((message) => message.id));
@@ -335,8 +340,8 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
   }
 
   async function blockSender() {
-    const senderUserId = actionTarget?.senderUserId;
-    if (senderUserId == null || blockRequest.current) return;
+    if (!canBlockSender(actionTarget) || blockRequest.current) return;
+    const { senderUserId } = actionTarget;
     blockRequest.current = true;
     setBlocking(true);
     setDeleteError(null);
@@ -568,7 +573,7 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
                     setReportTarget(actionTarget.id);
                     setActionTarget(null);
                   }} />
-                  {actionTarget.senderUserId != null && !actionTarget.canDelete
+                  {canBlockSender(actionTarget)
                     && <Button title="이 사용자 차단" onPress={() => setConfirmBlock(true)} />}
                 </>
               )}

@@ -24,6 +24,7 @@ export type ChatMessage = {
   unreadParticipantCount?: number;
   imageCount: number;
   deleted?: boolean;
+  isMine?: boolean;
   canDelete?: boolean;
   senderBlocked?: boolean;
 };
@@ -144,7 +145,7 @@ function sendChatMessage(token: string, roomId: number, message: OutgoingMessage
   Promise<ChatMessage> {
   if ('content' in message) {
     return request(token, `chat-rooms/${roomId}/messages`, 'POST', JSON.stringify(message))
-      .then((sent) => ({ ...sent, imageCount: 0, canDelete: true, deleted: false }));
+      .then((sent) => ({ ...sent, imageCount: 0, isMine: true, canDelete: true, deleted: false }));
   }
 
   const form = new FormData();
@@ -153,7 +154,7 @@ function sendChatMessage(token: string, roomId: number, message: OutgoingMessage
     form.append('photos', photo, `${index + 1}.${photo.type === 'image/png' ? 'png' : 'jpg'}`);
   });
   return request(token, `chat-rooms/${roomId}/photo-messages`, 'POST', form)
-    .then((sent) => ({ ...sent, content: '', canDelete: true, deleted: false }));
+    .then((sent) => ({ ...sent, content: '', isMine: true, canDelete: true, deleted: false }));
 }
 
 export async function sendChatMessageWithRetry(token: string, roomId: number, message: OutgoingMessage | OutgoingPhotos) {
