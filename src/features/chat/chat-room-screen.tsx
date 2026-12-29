@@ -20,6 +20,7 @@ import { ChatSearchPanel } from './chat-search-panel';
 import { OfficialChatActions } from './official-chat-actions';
 import { useChatViewPresence } from './use-chat-view-presence';
 import { PushPreferenceAction } from '@/features/notifications/push-preference-action';
+import { blockErrorMessage, blockUser, BlockRequestError } from '@/features/blocks/block-api';
 
 type Props = { roomId: number; title?: string; token: string; official: boolean; onExpired: () => void };
 
@@ -28,6 +29,11 @@ const MAX_DELETION_CHECK_IDS = 50;
 
 function isAppActive() {
   return AppState.currentState === 'active' || AppState.currentState === null;
+}
+
+// 이전 서버가 작성 여부를 보내지 않으면 차단을 표시하지 않는다.
+function canBlockSender(message: ChatMessage | null): message is ChatMessage & { senderUserId: number } {
+  return message?.isMine === false && message.senderUserId != null && !message.deleted && !message.senderBlocked;
 }
 
 function mergeSyncedMessages(previous: ChatMessage[], incoming: ChatMessage[]) {
@@ -65,6 +71,9 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
   const [actionTarget, setActionTarget] = useState<ChatMessage | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [confirmBlock, setConfirmBlock] = useState(false);
+  const [blocking, setBlocking] = useState(false);
+  const blockRequest = useRef(false);
   const [deleting, setDeleting] = useState(false);
   const deleteRequest = useRef(false);
   const [highlightedMessage, setHighlightedMessage] = useState<number | null>(null);
@@ -323,10 +332,33 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
   }
 
   function openMessageActions(message: ChatMessage) {
-    if (message.deleted || loading) return;
+    if (message.deleted || message.senderBlocked || loading) return;
     setActionTarget(message);
     setConfirmDelete(false);
+    setConfirmBlock(false);
     setDeleteError(null);
+  }
+
+  async function blockSender() {
+    if (!canBlockSender(actionTarget) || blockRequest.current) return;
+    const { senderUserId } = actionTarget;
+    blockRequest.current = true;
+    setBlocking(true);
+    setDeleteError(null);
+    try {
+      await blockUser(token, senderUserId);
+      // Hide already loaded messages right away; later pages come masked from the server.
+      setMessages((previous) => previous.map((message) => message.senderUserId === senderUserId
+        ? { ...message, senderBlocked: true, content: '', imageCount: 0, canDelete: false } : message));
+      setFocusedSource((previous) => previous?.senderUserId === senderUserId ? null : previous);
+      setActionTarget(null);
+    } catch (error) {
+      if (error instanceof BlockRequestError && error.status === 401) onExpired();
+      setDeleteError(blockErrorMessage(error));
+    } finally {
+      blockRequest.current = false;
+      setBlocking(false);
+    }
   }
 
   async function removeMessage() {
@@ -445,13 +477,14 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
                         style={styles.bubble}>
                         {item.imageCount > 0 && <ChatMessagePhotos token={token} roomId={roomId}
                           messageId={item.id} count={item.imageCount} />}
-                        <Pressable onLongPress={() => openMessageActions(item)} disabled={item.deleted}
+                        <Pressable onLongPress={() => openMessageActions(item)} disabled={item.deleted || item.senderBlocked}
                           accessibilityActions={[{ name: 'actions', label: '메시지 옵션' }]}
                           onAccessibilityAction={(event) => {
                             if (event.nativeEvent.actionName === 'actions') openMessageActions(item);
                           }}>
                           {item.senderUserId === null && <ThemedText type="small" themeColor="textSecondary">탈퇴한 사용자</ThemedText>}
-                          {item.content ? <ThemedText>{item.content}</ThemedText> : null}
+                          {item.senderBlocked ? <ThemedText themeColor="textSecondary">차단한 사용자의 메시지예요.</ThemedText>
+                            : item.content ? <ThemedText>{item.content}</ThemedText> : null}
                           <ThemedText type="small" themeColor="textSecondary">
                             {new Date(item.createdAt).toLocaleString()}
                             {!!item.unreadParticipantCount && ` · 미읽음 ${item.unreadParticipantCount}`}
@@ -513,15 +546,25 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
         onClose={() => setReportTarget(null)} onAccessFailure={handleAccessFailure} />}
       {actionTarget && (
         <Modal transparent animationType="fade" onRequestClose={() => {
-          if (!deleteRequest.current) setActionTarget(null);
+          if (!deleteRequest.current && !blockRequest.current) setActionTarget(null);
         }}>
           <View style={styles.modalBackdrop}>
             <ThemedView type="backgroundElement" style={styles.messageActions}>
-              <ThemedText type="smallBold">{confirmDelete ? '모두에게 삭제할까요?' : '메시지 옵션'}</ThemedText>
+              <ThemedText type="smallBold">
+                {confirmDelete ? '모두에게 삭제할까요?' : confirmBlock ? '이 사용자를 차단할까요?' : '메시지 옵션'}
+              </ThemedText>
               {confirmDelete ? (
                 <>
                   <ThemedText>삭제하면 대화에서 원문과 사진을 다시 볼 수 없어요.</ThemedText>
                   <Button title={deleting ? '삭제 중…' : '모두에게 삭제'} disabled={deleting} onPress={() => void removeMessage()} />
+                </>
+              ) : confirmBlock ? (
+                <>
+                  <ThemedText>
+                    이 사용자의 메시지가 가려지고, 이 사용자가 속한 그룹은 탐색과 매칭 신청에서 제외돼요.
+                    상대에게는 알리지 않으며 계정 설정에서 해제할 수 있어요.
+                  </ThemedText>
+                  <Button title={blocking ? '차단 중…' : '차단하기'} disabled={blocking} onPress={() => void blockSender()} />
                 </>
               ) : (
                 <>
@@ -530,10 +573,12 @@ export function ChatRoomScreen({ roomId, title, token, official, onExpired }: Pr
                     setReportTarget(actionTarget.id);
                     setActionTarget(null);
                   }} />
+                  {canBlockSender(actionTarget)
+                    && <Button title="이 사용자 차단" onPress={() => setConfirmBlock(true)} />}
                 </>
               )}
               {deleteError && <ThemedText accessibilityRole="alert">{deleteError}</ThemedText>}
-              <Button title="닫기" disabled={deleting} onPress={() => setActionTarget(null)} />
+              <Button title="닫기" disabled={deleting || blocking} onPress={() => setActionTarget(null)} />
             </ThemedView>
           </View>
         </Modal>

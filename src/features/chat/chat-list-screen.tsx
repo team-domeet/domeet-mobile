@@ -110,6 +110,9 @@ function ChatRooms({ token, onExpired }: { token: string; onExpired: () => Promi
       active = false;
       controller.abort();
       reload.current = null;
+      // 다른 화면에서 차단이 바뀌면 재조회가 끝나기 전까지 이전 본문을 노출하지 않는다.
+      setRooms([]);
+      setLoaded(false);
     };
   }, [token, onExpired]));
 
