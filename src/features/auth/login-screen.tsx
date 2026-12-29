@@ -69,6 +69,10 @@ const feedbackMessages = {
   unavailable: '이 로그인 방식은 준비 중이에요.',
 } satisfies Record<GoogleLoginFeedback | 'sessionStorage' | 'unavailable', string>;
 
+const visibleProviders = Platform.OS === 'android'
+  ? providers.filter(({ id }) => id !== 'apple')
+  : providers;
+
 type Provider = (typeof providers)[number]['id'];
 
 export function LoginScreen() {
@@ -172,7 +176,7 @@ export function LoginScreen() {
 
         <View style={styles.actions}>
           <View style={styles.providerList}>
-            {providers.map(({ id, label, background, foreground, logo }) => {
+            {visibleProviders.map(({ id, label, background, foreground, logo }) => {
               const isLoading = pending && id === provider;
 
               return (
