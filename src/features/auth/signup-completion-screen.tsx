@@ -2,10 +2,11 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { InterestGrid, interestIcons, maxInterests } from '@/components/interest-grid';
+import { NeighborhoodField } from '@/components/neighborhood-field';
 import { SignupColors } from '@/constants/theme';
 import { prepareProfilePhoto } from '@/features/profile/profile-photo-selection';
 
@@ -255,12 +256,8 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
               </View>
               <View style={styles.field}>
                 <RequiredLabel>거주 지역</RequiredLabel>
-                <Pressable accessibilityRole="button" accessibilityState={{ expanded: choosingRegion, disabled: busy || !hasOptions }}
-                  disabled={busy || !hasOptions} onPress={() => { Keyboard.dismiss(); setChoosingRegion(true); }} style={[styles.input, styles.regionButton]}>
-                  <View style={styles.pin}><View style={styles.pinDot} /></View>
-                  <Text style={[styles.regionLabel, !selectedRegion && styles.placeholder]}>{selectedRegion ?? '동네를 선택해 주세요.'}</Text>
-                  <View style={styles.chevron} />
-                </Pressable>
+                <NeighborhoodField onboarding value={selectedRegion} disabled={busy || !hasOptions}
+                  expanded={choosingRegion} onOpen={() => setChoosingRegion(true)} />
               </View>
               <View style={styles.field}>
                 <View style={styles.fieldHeader}>
@@ -351,11 +348,6 @@ const styles = StyleSheet.create({
   label: { color: '#151B28', fontSize: 15, fontWeight: '700' },
   input: { minHeight: 48, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 10, backgroundColor: SignupColors.fieldBackground, color: SignupColors.text, fontSize: 16 },
   bio: { minHeight: 69 },
-  regionButton: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  regionLabel: { flex: 1, color: SignupColors.text, fontSize: 16 },
-  placeholder: { color: SignupColors.secondaryText },
-  pin: { width: 15, height: 15, borderWidth: 1.5, borderColor: '#687587', borderRadius: 8, borderBottomRightRadius: 2, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '45deg' }] },
-  pinDot: { width: 5, height: 5, borderRadius: 3, borderWidth: 1, borderColor: '#687587' },
   chevron: { width: 8, height: 8, borderTopWidth: 1.5, borderRightWidth: 1.5, borderColor: '#687587', transform: [{ rotate: '45deg' }] },
   backIcon: { width: 12, height: 12, marginLeft: 5, borderColor: '#151B28', transform: [{ rotate: '-135deg' }] },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

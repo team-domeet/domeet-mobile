@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 
 const icons = {
+  lock: require('@/assets/images/auth/identity-lock.svg'),
   settings: require('@/assets/images/discovery/settings.svg'),
   history: require('@/assets/images/discovery/history.svg'),
   vote: require('@/assets/images/discovery/vote.svg'),

@@ -1,8 +1,9 @@
 import { MemberGallery } from '@/features/groups/member-gallery';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Button, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 
+import { SettingsButton as Button } from '@/components/settings-ui';
 import { ThemedText } from '@/components/themed-text';
 
 import { listPublicMemberProfiles, PublicProfileRequestError, type PublicMemberProfile } from './public-profile-api';

@@ -1,7 +1,8 @@
 import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, AppState, Button, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { SettingsButton as Button } from '@/components/settings-ui';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -89,7 +90,7 @@ export function ActiveMatchVoteCards({ token, refreshSession, onCount }: {
         scroll.current?.scrollTo({ x: 0, animated: false });
       }
     }}>
-      <ThemedText type="smallBold" accessibilityRole="header">진행 중 투표</ThemedText>
+      <ThemedText style={{ fontSize: 18, fontWeight: '700' }} accessibilityRole="header">진행 중 투표</ThemedText>
       {width > 0 && (
         <ScrollView ref={scroll} horizontal pagingEnabled showsHorizontalScrollIndicator={false}
           onScroll={({ nativeEvent }) => setPosition(Math.max(0, Math.round(nativeEvent.contentOffset.x / width)))}
@@ -97,10 +98,10 @@ export function ActiveMatchVoteCards({ token, refreshSession, onCount }: {
           {votes.map((vote) => (
             <Link key={vote.matchRequestId} href={{ pathname: '/match-votes/[id]', params: { id: String(vote.matchRequestId) } }} asChild>
               <Pressable accessibilityRole="link" style={StyleSheet.flatten([styles.page, { width }])}>
-                <ThemedView type={vote.hasVoted ? 'backgroundElement' : 'backgroundSelected'} style={styles.card}>
-                  <ThemedText type="smallBold">{vote.hasVoted ? '투표 완료' : '미투표'}</ThemedText>
+                <ThemedView type="backgroundElement" style={styles.card}>
+                  <ThemedText type="smallBold" themeColor={vote.hasVoted ? 'textSecondary' : 'text'}>{vote.hasVoted ? '투표 완료' : '투표하기 ›'}</ThemedText>
                   <ThemedText>{vote.requesterGroupName} · {vote.targetGroupName}</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">마감 {new Date(vote.expiresAt).toLocaleString()}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">마감 {new Date(vote.expiresAt).toLocaleString('ko-KR')}</ThemedText>
                 </ThemedView>
               </Pressable>
             </Link>

@@ -1,14 +1,15 @@
-import { Link, Redirect, Stack } from 'expo-router';
+import { Redirect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Button, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DiscoveryIcon } from '@/components/discovery-icon';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { SettingsButton as Button, SettingsEmpty, SettingsHeader } from '@/components/settings-ui';
 import { useMemberSession } from '@/features/auth/member-session';
 import { deleteRecentGroup, listRecentGroups } from '@/features/groups/group-api';
-import { GroupPhoto } from '@/features/groups/group-photo';
+import { GroupListRow } from '@/features/groups/group-list-row';
 import { useGroupResource } from '@/features/groups/use-group-resource';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -18,8 +19,8 @@ export default function RecentGroupsRoute() {
 
   return (
     <ThemedView style={styles.screen}>
-      <Stack.Screen options={{ headerShown: true, title: '최근 본 그룹' }} />
-      <SafeAreaView style={styles.screen} edges={['bottom']}>
+      <SettingsHeader title="최근 본 그룹" />
+      <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom']}>
         {session?.type === 'authenticated' ? (
           <RecentGroups key={session.accessToken} token={session.accessToken} refreshSession={refreshSession} />
         ) : refreshStatus === 'failed' ? (
@@ -41,15 +42,21 @@ function RecentGroups({ token, refreshSession }: { token: string; refreshSession
 
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-      <TextInput
-        accessibilityLabel="최근 본 그룹 검색"
-        placeholder="그룹명 검색"
-        autoCapitalize="none"
-        placeholderTextColor={theme.textSecondary}
-        style={[styles.search, { color: theme.text, backgroundColor: theme.backgroundElement }]}
-        value={search}
-        onChangeText={setSearch}
-      />
+      <View style={[styles.search, { backgroundColor: theme.backgroundElement }]}>
+        <DiscoveryIcon name="search" size={18} color={theme.textSecondary} />
+        <TextInput
+          accessibilityLabel="최근 본 그룹 검색"
+          placeholder="그룹명 검색"
+          autoCapitalize="none"
+          placeholderTextColor={theme.textSecondary}
+          style={[styles.input, { color: theme.text }]}
+          value={search}
+          onChangeText={setSearch}
+        />
+        {!!search && <Pressable accessibilityRole="button" accessibilityLabel="검색어 지우기" onPress={() => setSearch('')} hitSlop={10}>
+          <ThemedText themeColor="textSecondary" style={{ fontSize: 22 }}>×</ThemedText>
+        </Pressable>}
+      </View>
       {state.status === 'loading' && <ActivityIndicator accessibilityLabel="최근 본 그룹 불러오는 중" />}
       {(state.status === 'failed' || state.status === 'unavailable') && (
         <>
@@ -61,21 +68,11 @@ function RecentGroups({ token, refreshSession }: { token: string; refreshSession
       {state.status === 'ready' && (
         <>
           {visibleGroups.length === 0 && (
-            <ThemedText>{allGroups.length === 0 ? '최근 본 그룹이 없어요.' : '검색 결과가 없어요.'}</ThemedText>
+            <SettingsEmpty>{allGroups.length === 0 ? '아직 최근 본 그룹이 없어요' : '검색 결과가 없어요'}</SettingsEmpty>
           )}
           {visibleGroups.map((group) => (
-            <ThemedView key={group.groupId} type="backgroundElement" style={styles.card}>
-              <GroupPhoto groupId={group.groupId} photoKey={group.profileImageKey} name={group.name} token={token} style={styles.photo} />
-              <View style={styles.info}>
-                <Link href={{ pathname: '/groups/[id]', params: { id: String(group.groupId) } }}>
-                  <ThemedText type="smallBold">{group.name}</ThemedText>
-                </Link>
-                <ThemedText type="small" themeColor="textSecondary">{group.region.name} · {group.memberCount}명</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">{new Date(group.viewedAt).toLocaleDateString()}</ThemedText>
-              </View>
-              <Button title="삭제" accessibilityLabel={`${group.name} 최근 기록 삭제`} disabled={saving}
-                onPress={() => void update((signal) => deleteRecentGroup(token, group.groupId, signal))} />
-            </ThemedView>
+            <GroupListRow key={group.groupId} group={group} token={token} disabled={saving}
+              onRemove={() => void update(signal => deleteRecentGroup(token, group.groupId, signal))} />
           ))}
         </>
       )}
@@ -85,9 +82,7 @@ function RecentGroups({ token, refreshSession }: { token: string; refreshSession
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { flexGrow: 1, padding: Spacing.four, gap: Spacing.three },
-  search: { paddingHorizontal: Spacing.three, minHeight: 44, borderRadius: Spacing.two },
-  card: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, padding: Spacing.three, borderRadius: Spacing.three },
-  photo: { width: 56, aspectRatio: 1 },
-  info: { flex: 1, gap: Spacing.one },
+  content: { paddingHorizontal: 22, paddingTop: 10, paddingBottom: 24 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 13, paddingHorizontal: 14, marginBottom: 8 },
+  input: { flex: 1, minHeight: 44, fontSize: 15 },
 });
