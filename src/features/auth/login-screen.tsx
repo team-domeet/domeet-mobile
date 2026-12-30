@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DomeetWordmark } from '@/components/domeet-wordmark';
 
+import { AccountRecoverySheet } from './account-recovery-sheet';
 import type { GoogleLoginFeedback, GoogleLoginSuccess } from './google-login-api';
 import { signInWithGoogle } from './google-sign-in';
 import { signInWithKakao } from './kakao-sign-in';
@@ -39,9 +40,9 @@ const providers = [
 ] as const;
 
 const recoveryLinks = {
-  kakao: { label: '카카오계정 복구 안내', url: 'https://accounts.kakao.com/weblogin/find_account_guide' },
-  google: { label: 'Google 계정 복구 안내', url: 'https://support.google.com/accounts/answer/7682439?hl=ko' },
-  apple: { label: 'Apple 계정 복구 안내', url: 'https://support.apple.com/ko-kr/102656' },
+  kakao: { label: '카카오계정 복구', url: 'https://accounts.kakao.com/weblogin/find_account_guide' },
+  google: { label: 'Google 계정 복구', url: 'https://support.google.com/accounts/answer/7682439?hl=ko' },
+  apple: { label: 'Apple 계정 복구', url: 'https://support.apple.com/ko-kr/102656' },
 } as const;
 
 function getSupportUrl(value: string | undefined): `https://${string}` | null {
@@ -72,6 +73,8 @@ const feedbackMessages = {
 const visibleProviders = Platform.OS === 'android'
   ? providers.filter(({ id }) => id !== 'apple')
   : providers;
+
+const recoveryOptions = visibleProviders.map(({ id, logo }) => ({ id, logo, ...recoveryLinks[id] }));
 
 type Provider = (typeof providers)[number]['id'];
 
@@ -221,7 +224,7 @@ export function LoginScreen() {
                     provider === 'kakao' && feedback === 'failure' ? '카카오 인증에 실패했어요. 다시 시도해 주세요.' :
                       feedbackMessages[feedback]}
               </Text>
-              {feedback === 'failure' && !showRecovery && (
+              {feedback === 'failure' && (
                 <Link href={recoveryLinks[provider].url} style={styles.retry}>
                   {recoveryLinks[provider].label}
                 </Link>
@@ -233,22 +236,15 @@ export function LoginScreen() {
               )}
             </View>
           )}
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: showRecovery }}
-            onPress={() => setShowRecovery((value) => !value)} style={styles.recoveryButton}>
-            <Text style={styles.retry}>{showRecovery ? '계정 복구 안내 닫기' : '소셜 계정에 접근할 수 없나요?'}</Text>
+          <Pressable accessibilityRole="button" onPress={() => setShowRecovery(true)} style={styles.recoveryButton}>
+            <Text style={styles.recoveryLabel}>소셜 계정에 접근할 수 없나요?</Text>
           </Pressable>
-          {showRecovery && (
-            <View style={styles.feedback}>
-              <Text style={styles.feedbackText}>두밋에 연결한 소셜 계정을 선택해 복구 절차를 확인해 주세요.</Text>
-              {Object.values(recoveryLinks).map(({ label, url }) => (
-                <Link key={url} href={url} style={styles.retry}>{label}</Link>
-              ))}
-              <Text style={styles.feedbackText}>두밋에 이미 연결한 다른 소셜 계정이 있다면 그 계정으로 로그인해 주세요.</Text>
-              {supportUrl && <Link href={supportUrl} style={styles.retry}>두밋 계정 연결 문의</Link>}
-            </View>
-          )}
         </View>
       </ScrollView>
+
+      {showRecovery && (
+        <AccountRecoverySheet options={recoveryOptions} supportUrl={supportUrl} onClose={() => setShowRecovery(false)} />
+      )}
 
       <Modal
         visible={choosingScenario}
@@ -290,6 +286,7 @@ const styles = StyleSheet.create({
   feedback: { alignItems: 'center', gap: 8 },
   feedbackText: { textAlign: 'center', color: '#454D5C', fontSize: 14 },
   recoveryButton: { alignItems: 'center', justifyContent: 'center', minHeight: 44 },
+  recoveryLabel: { color: '#525D6D', fontSize: 14, textDecorationLine: 'underline' },
   retry: { color: '#134C98', fontWeight: '700', paddingVertical: 8 },
   scrim: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: '#00000066' },
   dialog: { width: '100%', maxWidth: 360, maxHeight: '100%', padding: 18, backgroundColor: '#FFFFFF', borderRadius: 16 },
