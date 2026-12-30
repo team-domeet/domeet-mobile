@@ -10,6 +10,11 @@ function isCancellation(code: unknown) {
   return typeof code === 'string' && /cancel|closed/i.test(code);
 }
 
+// 개발 빌드에서만 실패 원인을 남긴다. 본인확인 ID나 결과 원본은 기록하지 않는다.
+function logFailure(source: string, code: unknown, message?: unknown) {
+  if (__DEV__) console.warn(`[identity-verification] ${source}`, { code, message });
+}
+
 export function IdentityVerificationWindow({ attempt, onClose, onFailure, onComplete }: IdentityVerificationWindowProps) {
   return (
     <Modal onRequestClose={onClose} animationType="slide">
@@ -26,14 +31,22 @@ export function IdentityVerificationWindow({ attempt, onClose, onFailure, onComp
           }}
           onComplete={(response) => {
             if (isCancellation(response.code)) onClose();
-            else if (response.code || response.identityVerificationId !== attempt.identityVerificationId) onFailure();
-            else onComplete();
+            else if (response.code || response.identityVerificationId !== attempt.identityVerificationId) {
+              logFailure('complete', response.code ?? 'ID_MISMATCH', response.message);
+              onFailure();
+            } else onComplete();
           }}
           onError={(error) => {
             if (isCancellation(error.code)) onClose();
-            else onFailure();
+            else {
+              logFailure('error', error.code, error.message);
+              onFailure();
+            }
           }}
-          onHttpError={onFailure}
+          onHttpError={(event) => {
+            logFailure('http', event.nativeEvent.statusCode);
+            onFailure();
+          }}
         />
       </SafeAreaView>
     </Modal>
