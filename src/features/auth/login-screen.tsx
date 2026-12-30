@@ -244,6 +244,7 @@ export function LoginScreen() {
                 <Link key={url} href={url} style={styles.retry}>{label}</Link>
               ))}
               <Text style={styles.feedbackText}>두밋에 이미 연결한 다른 소셜 계정이 있다면 그 계정으로 로그인해 주세요.</Text>
+              <Link href="https://api.domeet.kr/account-deletion.html" style={styles.retry}>로그인 없이 두밋 계정 삭제</Link>
               {supportUrl && <Link href={supportUrl} style={styles.retry}>두밋 계정 연결 문의</Link>}
             </View>
           )}
