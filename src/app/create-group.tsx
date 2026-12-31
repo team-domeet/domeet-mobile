@@ -182,7 +182,6 @@ function CreateGroupForm({ token, onExpired, initial }: FormProps & { initial?: 
   return <>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Text accessibilityRole="header" style={styles.title}>{initial ? '그룹 정보 수정' : '어떤 그룹을 만들까요?'}</Text>
-      {initial && <Text style={styles.hint}>진행 중인 투표 참여자에게 변경 알림이 전달돼요. 기존 표와 마감 시간은 유지돼요.</Text>}
       <View style={styles.photoSection}>
         <Pressable accessibilityRole="button" accessibilityLabel={photo || existingPhoto ? '그룹 사진 변경' : '그룹 사진 추가, 선택'}
           disabled={disabled} onPress={() => void choosePhoto()} style={styles.photoAction}>
