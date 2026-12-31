@@ -116,16 +116,24 @@ export function SignupRegionSheet({ regions, selected, resolveLocation, onSelect
             </Pressable>}
           </View>
           {resolveLocation && Platform.OS !== 'web' && (
-            <Pressable accessibilityRole="button" disabled={locating} onPress={recommendRegion} style={styles.locate}>
-              <DiscoveryIcon name="pin" size={16} color={SignupColors.text} />
+            <Pressable accessibilityRole="button" accessibilityState={{ busy: locating }} disabled={locating}
+              onPress={recommendRegion} style={({ pressed }) => [styles.locate, pressed && styles.pressed]}>
+              <DiscoveryIcon name="pin" size={16} color={SignupColors.accentText} />
               <Text style={styles.label}>{locating ? '위치 확인 중…' : '현재 위치로 찾기'}</Text>
             </Pressable>
           )}
           {!!message && <Text accessibilityRole="alert" style={styles.help}>{message}</Text>}
           {suggestion && (
-            <Pressable accessibilityRole="button" onPress={() => onSelect(suggestion.value)} style={styles.row}>
-              <Text style={styles.accent}>{suggestion.label} 선택하기</Text>
-            </Pressable>
+            <View style={styles.suggestion}>
+              <View style={styles.place}>
+                <Text style={styles.caption}>현재 위치</Text>
+                <Text style={styles.placeName}>{suggestion.label}</Text>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel={`${suggestion.label}로 설정`}
+                onPress={() => onSelect(suggestion.value)} style={({ pressed }) => [styles.apply, pressed && styles.applyPressed]}>
+                <Text style={styles.applyLabel}>이 동네로 설정</Text>
+              </Pressable>
+            </View>
           )}
           <View style={styles.body}>
             {split && <ScrollView style={styles.sidebar} showsVerticalScrollIndicator={false}
@@ -182,8 +190,17 @@ const styles = StyleSheet.create({
   search: { flexDirection: 'row', alignItems: 'center', gap: 9, marginHorizontal: 20, paddingHorizontal: 14,
     backgroundColor: SignupColors.fieldBackground, borderRadius: 14, marginBottom: 6 },
   input: { flex: 1, minHeight: 44, color: SignupColors.text, fontSize: 15 },
-  locate: { flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center', minHeight: 44 },
+  locate: { flexDirection: 'row', gap: 8, alignItems: 'center', minHeight: 44, marginHorizontal: 20, marginTop: 2,
+    marginBottom: 6, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: '#E4E8EE' },
   label: { color: SignupColors.text, fontSize: 15, fontWeight: '600' },
+  suggestion: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 20, marginBottom: 6,
+    padding: 14, borderRadius: 14, backgroundColor: '#FFF1ED' },
+  place: { flex: 1, gap: 2 },
+  caption: { color: SignupColors.secondaryText, fontSize: 13 },
+  placeName: { color: SignupColors.text, fontSize: 15, fontWeight: '700', lineHeight: 21 },
+  apply: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, backgroundColor: SignupColors.accent },
+  applyPressed: { opacity: 0.85 },
+  applyLabel: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
   body: { flex: 1, flexDirection: 'row', marginTop: 5, marginBottom: 18, borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#E4E8EE' },
   sidebar: { width: '28%', flexGrow: 0, backgroundColor: '#F6F7F9' },
   tab: { minHeight: 46, justifyContent: 'center', paddingHorizontal: 14 },
@@ -196,5 +213,5 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: '#F6F7F9' },
   text: { flex: 1, color: SignupColors.text, fontSize: 15 },
   accent: { color: SignupColors.accentText, fontWeight: '600', fontSize: 15 },
-  help: { color: SignupColors.secondaryText, fontSize: 14, lineHeight: 21, padding: 16 },
+  help: { color: SignupColors.secondaryText, fontSize: 14, lineHeight: 21, paddingHorizontal: 20, paddingVertical: 8 },
 });
