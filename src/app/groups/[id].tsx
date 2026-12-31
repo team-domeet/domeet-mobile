@@ -10,8 +10,8 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useMemberSession } from '@/features/auth/member-session';
 import { getGroupDetail, getMyGroups, GroupRequestError, setGroupFavorite } from '@/features/groups/group-api';
-import { GroupManagementPanel } from '@/features/groups/group-management-panel';
 import { GroupPhoto } from '@/features/groups/group-photo';
+import { MyGroupDetail } from '@/features/groups/my-group-detail';
 import { useGroupResource } from '@/features/groups/use-group-resource';
 import { MatchRequestAction } from '@/features/matching/match-request-action';
 import { PublicGroupProfiles } from '@/features/profile/public-group-profiles';
@@ -77,14 +77,27 @@ function GroupDetails({ age, token, groupId, refreshSession }: {
   const group = state.data;
   const membership = mine.state.status === 'ready' ? mine.state.data.groups.find((item) => item.groupId === groupId) : undefined;
 
+  const cover = <GroupPhoto groupId={group.id} photoKey={group.profileImageKey} name={group.name} token={token}
+    style={{width:'100%',aspectRatio:coverRatio,borderRadius:0}} />;
+  const profiles = <PublicGroupProfiles count={group.memberCount} token={token} groupId={groupId} refreshSession={refreshSession} />;
+
+  if (membership) return (
+    <>
+      <Stack.Screen options={{headerShown:false}} />
+      <MyGroupDetail group={group} age={age} cover={cover} token={token} groupId={groupId} refreshSession={refreshSession}
+        onChanged={() => { mine.reload(); reload(); }}>
+        {profiles}
+      </MyGroupDetail>
+    </>
+  );
+
   return (
     <>
       <Stack.Screen options={{headerShown:false}} />
-      <DetailView group={group} age={age} liked={group.isFavorite} saving={saving}
-        cover={<GroupPhoto groupId={group.id} photoKey={group.profileImageKey} name={group.name} token={token}
-          style={{width:'100%',aspectRatio:coverRatio,borderRadius:0}} />}
-        more={<GroupReportAction token={token} groupId={groupId} refreshSession={refreshSession} />}
+      <DetailView group={group} age={age} liked={group.isFavorite} saving={saving} cover={cover}
+        more={mine.state.status === 'loading' ? null : <GroupReportAction token={token} groupId={groupId} refreshSession={refreshSession} />}
         actions={<MatchRequestAction targetCount={group.memberCount} token={token} groupId={groupId} refreshSession={refreshSession} />}
+        footer={mine.state.status === 'loading' ? <ActivityIndicator accessibilityLabel="내 그룹 확인 중" style={{flex:1,minHeight:52}} /> : undefined}
         error={actionError ? favoriteError || '좋아요를 변경하지 못했어요.' : undefined}
         onLike={() => {
           setFavoriteError('');
@@ -96,9 +109,7 @@ function GroupDetails({ age, token, groupId, refreshSession }: {
             }
           });
         }}>
-        <PublicGroupProfiles count={group.memberCount} token={token} groupId={groupId} refreshSession={refreshSession} />
-        {membership && <GroupManagementPanel groupId={groupId} token={token} refreshSession={refreshSession}
-          onChanged={() => { mine.reload(); reload(); }} />}
+        {profiles}
         {mine.state.status === 'failed' && <Button title="내 그룹 다시 확인" onPress={mine.reload} />}
       </DetailView>
     </>
