@@ -233,7 +233,7 @@ function CreateGroupForm({ token, onExpired, initial }: FormProps & { initial?: 
         busy={busy} disabled={!valid && !uncertain} style={busy || (!valid && !uncertain) ? styles.disabled : undefined}
         onPress={() => void submit()} />
     </View>
-    {choosingRegion && <SignupRegionSheet regions={regions} selected={regionCode} allowLocation={false}
+    {choosingRegion && <SignupRegionSheet regions={regions} selected={regionCode}
       onSelect={(code) => { setRegionCode(code); setChoosingRegion(false); }} onClose={() => setChoosingRegion(false)} />}
   </>;
 }

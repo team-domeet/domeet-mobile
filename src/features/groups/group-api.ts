@@ -177,6 +177,16 @@ export async function resolveRegion(token: string, longitude: number, latitude: 
   return (await request(token, 'regions/resolve', signal, 'POST', { longitude, latitude })).json();
 }
 
+// Returns null when the point is outside every administrative dong.
+export async function resolveRegionCode(token: string, longitude: number, latitude: number, signal: AbortSignal) {
+  try {
+    return (await resolveRegion(token, longitude, latitude, signal)).code;
+  } catch (error) {
+    if (error instanceof GroupRequestError && error.status === 404) return null;
+    throw error;
+  }
+}
+
 export type GroupManagement = {
   canManage: boolean;
   isLeader: boolean;

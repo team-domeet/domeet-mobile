@@ -13,7 +13,7 @@ import { prepareProfilePhoto } from '@/features/profile/profile-photo-selection'
 import { LoginDestinationScreen } from './login-destination-screen';
 import { signupRoutes } from './login-preview';
 import { useMemberSession } from './member-session';
-import { completeSignup, saveSignupProfile, SignupRequestError, uploadSignupPhoto, type ProfileDraft } from './signup-completion-api';
+import { completeSignup, resolveSignupRegion, saveSignupProfile, SignupRequestError, uploadSignupPhoto, type ProfileDraft } from './signup-completion-api';
 import { signupInterests, signupRegions, useProfileOptions } from './signup-options';
 import { SignupRegionSheet } from './signup-region-sheet';
 import { SignupPrimaryButton } from './signup-primary-button';
@@ -306,7 +306,9 @@ export function SignupCompletionScreen({ step }: { step: 'profile' | 'interests'
         </View>
       </KeyboardAvoidingView>
       {choosingRegion && (
-        <SignupRegionSheet regions={regions} selected={regionCode} allowLocation={session.type !== 'preview'}
+        <SignupRegionSheet regions={regions} selected={regionCode}
+          resolveLocation={session.type === 'authenticated'
+            ? (longitude, latitude, signal) => resolveSignupRegion(session.token, longitude, latitude, signal) : undefined}
           onClose={() => setChoosingRegion(false)}
           onSelect={(value) => { setRegionCode(value); setChoosingRegion(false); }} />
       )}

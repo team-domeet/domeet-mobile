@@ -12,6 +12,7 @@ import { SettingsButton as Button } from '@/components/settings-ui';
 import { SignupRegionSheet } from '@/features/auth/signup-region-sheet';
 import { SignupPrimaryButton } from '@/features/auth/signup-primary-button';
 import { useProfileOptions } from '@/features/auth/signup-options';
+import { resolveRegionCode } from '@/features/groups/group-api';
 import { useTheme } from '@/hooks/use-theme';
 
 import { getMyProfileEdit, ProfileNicknameError, updateMyProfile, uploadMyProfilePhoto, type MyProfile, type MyProfileEdit } from './my-profile-api';
@@ -275,7 +276,8 @@ function ProfileForm({ initial, token, onExpired, onCancel, onSaved }: Props & {
           </View>
         </Modal>
       )}
-      {choosingRegion && <SignupRegionSheet regions={regions} selected={regionCode} allowLocation
+      {choosingRegion && <SignupRegionSheet regions={regions} selected={regionCode}
+        resolveLocation={(longitude, latitude, signal) => resolveRegionCode(token, longitude, latitude, signal)}
         onClose={() => setChoosingRegion(false)}
         onSelect={value => { setRegionCode(value); setChoosingRegion(false); }} />}
     </>
