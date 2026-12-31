@@ -32,10 +32,12 @@ export function SectionTitle({ title, count, action, label = '전체보기' }: {
   </View>;
 }
 
-export function DetailView({ group, age, cover, more, children, actions, liked, saving, onLike, recent, error }: {
+export function DetailView({ group, age, cover, more, children, actions, footer, liked = false, saving, onLike, recent, error }: {
   group: { name: string; region: { name: string }; memberCount: number; description: string | null; interests: { name: string }[] };
-  age?: number; cover: ReactNode; more: ReactNode; children: ReactNode; actions: ReactNode;
-  liked: boolean; saving?: boolean; onLike: () => void; error?: string;
+  age?: number; cover: ReactNode; more: ReactNode; children: ReactNode; actions?: ReactNode;
+  /** 지정하면 좋아요·신청 버튼 대신 이 하단 영역을 표시한다. null이면 하단 영역을 숨긴다. */
+  footer?: ReactNode;
+  liked?: boolean; saving?: boolean; onLike?: () => void; error?: string;
   recent?: { uri: string; caption: string; date: string; body: string }[];
 }) {
   const theme = useTheme();
@@ -104,13 +106,14 @@ export function DetailView({ group, age, cover, more, children, actions, liked, 
       </View>
     </ScrollView>
     {!!error && <Text accessibilityRole="alert" style={s.orange}>{error}</Text>}
-    <View style={[s.footer,{paddingBottom:Math.max(12,inset.bottom)}]}>
+    {footer !== undefined ? footer !== null && <View style={[s.footer,{paddingBottom:Math.max(12,inset.bottom)}]}>{footer}</View>
+    : <View style={[s.footer,{paddingBottom:Math.max(12,inset.bottom)}]}>
       <Pressable accessibilityRole="button" accessibilityState={{selected:liked,disabled:saving}} disabled={saving} onPress={onLike} style={s.like}>
         <DiscoveryIcon name={liked?'saved':'heart'} color={liked?SignupColors.accent:'#242833'} size={21}/>
         <Text style={{fontWeight:'600',color:'#242833'}}>좋아요</Text>
       </Pressable>
       <View style={{flex:1.8,justifyContent:'center'}}>{actions}</View>
-    </View>
+    </View>}
   </View>;
 }
 

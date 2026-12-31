@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, Share, StyleSheet, Text } from 'react-native';
+import { Modal, Pressable, ScrollView, Share, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SignupColors as colors } from '@/constants/theme';
@@ -9,9 +9,11 @@ import { SignupPrimaryButton } from '@/features/auth/signup-primary-button';
 import { GroupRequestError } from './group-api';
 import { issueInvitation } from './group-invitation-api';
 
-type Props = { groupId: number; token: string; full: boolean; refreshSession: () => Promise<void> };
+type Props = {
+  groupId: number; token: string; full: boolean; refreshSession: () => Promise<void>; style?: StyleProp<ViewStyle>;
+};
 
-export function InviteFriends({ groupId, token, full, refreshSession }: Props) {
+export function InviteFriends({ groupId, token, full, refreshSession, style }: Props) {
   const [invitation, setInvitation] = useState<Awaited<ReturnType<typeof issueInvitation>>>();
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -80,7 +82,7 @@ export function InviteFriends({ groupId, token, full, refreshSession }: Props) {
 
   return <>
     <SignupPrimaryButton label={full ? '정원이 가득 찼어요' : busy ? '링크 만드는 중…' : '친구 초대하기'}
-      busy={busy} disabled={full} onPress={issue} />
+      busy={busy} disabled={full} onPress={issue} style={style} />
     {!invitation && !!notice && <Text accessibilityRole="alert" style={styles.error}>{notice}</Text>}
     {invitation && <Modal transparent animationType="slide" onRequestClose={close}>
       <Pressable accessible={false} onPress={close} style={styles.overlay} />
