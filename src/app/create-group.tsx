@@ -13,7 +13,8 @@ import { SignupPrimaryButton } from '@/features/auth/signup-primary-button';
 import { SignupRegionSheet } from '@/features/auth/signup-region-sheet';
 import { useMemberSession } from '@/features/auth/member-session';
 import { useProfileOptions } from '@/features/auth/signup-options';
-import { GroupPhoto } from '@/features/groups/group-photo';
+import { coverRatio } from '@/features/groups/detail-view';
+import { GroupPhoto, groupPhotoPosition } from '@/features/groups/group-photo';
 import { useGroupResource } from '@/features/groups/use-group-resource';
 import { getGroupDetail, getGroupManagement, updateGroup, type GroupDetail, createGroup, GroupRequestError, uploadGroupPhoto, type GroupDraft } from '@/features/groups/group-api';
 import { prepareProfilePhoto } from '@/features/profile/profile-photo-selection';
@@ -185,14 +186,15 @@ function CreateGroupForm({ token, onExpired, initial }: FormProps & { initial?: 
       <View style={styles.photoSection}>
         <Pressable accessibilityRole="button" accessibilityLabel={photo || existingPhoto ? '그룹 사진 변경' : '그룹 사진 추가, 선택'}
           disabled={disabled} onPress={() => void choosePhoto()} style={styles.photoAction}>
-          <View style={styles.photoButton}>
-            {photo ? <Image source={photo.uri} contentFit="cover" style={styles.preview} /> :
+          <View style={photo || existingPhoto ? styles.coverFrame : styles.photoButton}>
+            {photo ? <Image source={photo.uri} contentFit="cover" contentPosition={groupPhotoPosition} style={styles.cover} /> :
               initial && existingPhoto ? <GroupPhoto groupId={initial.id} token={token} photoKey={existingPhoto}
-                name={initial.name} style={styles.preview} /> :
+                name={initial.name} style={styles.cover} /> :
               <Image source={require('@/assets/images/auth/group-create.svg')} style={styles.people} />}
             <View style={styles.badge}><Text style={styles.plus}>+</Text></View>
           </View>
           <Text style={styles.label}>{photo || existingPhoto ? '사진 변경' : '사진 추가'} <Text style={styles.hint}>(선택)</Text></Text>
+          {(photo || existingPhoto) && <Text style={styles.hint}>그룹 상세에서는 이렇게 보여요.</Text>}
         </Pressable>
         {(photo || existingPhoto) && <Pressable accessibilityRole="button" disabled={disabled} hitSlop={8} onPress={() => {
           setExistingPhoto(null); setPhoto(undefined); uploaded.current = undefined; setPhotoError('');
@@ -250,13 +252,14 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: 26, lineHeight: 36, fontWeight: '700', letterSpacing: -0.9 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   photoButton: { width: 92, height: 92, borderRadius: 46, backgroundColor: '#FFF2EF', alignItems: 'center', justifyContent: 'center' },
-  preview: { width: 92, height: 92, borderRadius: 46 },
+  coverFrame: { width: '100%', aspectRatio: coverRatio, borderRadius: 16, backgroundColor: '#FFF2EF' },
+  cover: { width: '100%', height: '100%', aspectRatio: undefined, borderRadius: 16 },
   people: { width: 40, height: 40 },
   badge: { position: 'absolute', right: -2, bottom: -2, backgroundColor: colors.accent, borderRadius: 14,
     width: 28, height: 28, borderWidth: 2, borderColor: colors.background, alignItems: 'center', justifyContent: 'center' },
   plus: { color: colors.background, fontSize: 21, lineHeight: 23, fontWeight: '600' },
   photoSection: { alignItems: 'center', gap: 12 },
-  photoAction: { alignItems: 'center', gap: 10 },
+  photoAction: { alignSelf: 'stretch', alignItems: 'center', gap: 10 },
   field: { gap: 10 },
   label: { color: colors.text, fontWeight: '700', fontSize: 16 },
   hint: { color: colors.secondaryText, fontSize: 14, fontWeight: '400', letterSpacing: -0.35 },

@@ -78,7 +78,7 @@ function GroupDetails({ age, token, groupId, refreshSession }: {
   const membership = mine.state.status === 'ready' ? mine.state.data.groups.find((item) => item.groupId === groupId) : undefined;
 
   const cover = <GroupPhoto groupId={group.id} photoKey={group.profileImageKey} name={group.name} token={token}
-    style={{width:'100%',aspectRatio:coverRatio,borderRadius:0}} />;
+    style={{width:'100%',aspectRatio:coverRatio,borderRadius:0}} expandable />;
   const profiles = <PublicGroupProfiles count={group.memberCount} token={token} groupId={groupId} refreshSession={refreshSession} />;
 
   if (membership) return (
