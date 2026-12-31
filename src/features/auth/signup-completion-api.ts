@@ -16,7 +16,8 @@ export class SignupRequestError extends Error {
 }
 
 async function request(token: string, path: string, method: 'PUT' | 'POST',
-  payload: FormData | ProfileDraft | { interestIds: number[]; issueSession: true }, signal: AbortSignal, expectedStatus: number) {
+  payload: FormData | ProfileDraft | { interestIds: number[]; issueSession: true } | { longitude: number; latitude: number },
+  signal: AbortSignal, expectedStatus: number) {
   const endpoint = getAuthEndpoint(process.env.EXPO_PUBLIC_API_BASE_URL, `signup/${path}`);
   if (!endpoint) throw new SignupRequestError(0);
   const multipart = payload instanceof FormData;
@@ -57,4 +58,16 @@ export async function completeSignup(token: string, interestIds: number[], signa
   if (!('result' in body) || body.result !== 'SIGNUP_COMPLETED') throw new SignupRequestError(200);
   // A replay confirms completion without issuing another member session.
   return parseMemberTokens(body, startedAt);
+}
+
+// Returns null when the point is outside every administrative dong.
+export async function resolveSignupRegion(token: string, longitude: number, latitude: number, signal: AbortSignal) {
+  try {
+    const body = await request(token, 'region-resolutions', 'POST', { longitude, latitude }, signal, 200);
+    if (!('code' in body) || typeof body.code !== 'string') throw new SignupRequestError(200);
+    return body.code;
+  } catch (error) {
+    if (error instanceof SignupRequestError && error.status === 404) return null;
+    throw error;
+  }
 }

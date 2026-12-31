@@ -1,5 +1,5 @@
 import * as Location from 'expo-location';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -7,12 +7,12 @@ import { DiscoveryIcon } from '@/components/discovery-icon';
 import { SignupColors } from '@/constants/theme';
 
 import type { ProfileOptions } from './signup-options';
-import { matchSignupRegion } from './signup-region-match';
 
 type Props = {
   regions: ProfileOptions['regions'];
   selected: string;
-  allowLocation: boolean;
+  // Resolves a coordinate to an administrative dong code on the server; null when outside every dong.
+  resolveLocation?: (longitude: number, latitude: number, signal: AbortSignal) => Promise<string | null>;
   onSelect: (code: string) => void;
   onClose: () => void;
 };
@@ -23,12 +23,14 @@ function provinceOf(label: string) {
   return rest.length ? first : '기타';
 }
 
-export function SignupRegionSheet({ regions, selected, allowLocation, onSelect, onClose }: Props) {
+export function SignupRegionSheet({ regions, selected, resolveLocation, onSelect, onClose }: Props) {
   const [query, setQuery] = useState('');
   const [suggestion, setSuggestion] = useState<Props['regions'][number]>();
   const [message, setMessage] = useState('');
   const [locating, setLocating] = useState(false);
   const searching = useRef(false);
+  const lookup = useRef<AbortController | null>(null);
+  useEffect(() => () => lookup.current?.abort(), []);
   const keyword = query.trim().replace(/\s/g, '');
   const provinces = useMemo(() => [...new Set(regions.map(item => provinceOf(item.label)))]
     .sort((a, b) => Number(a === '기타') - Number(b === '기타') || a.localeCompare(b, 'ko')), [regions]);
@@ -61,8 +63,11 @@ export function SignupRegionSheet({ regions, selected, allowLocation, onSelect, 
   }, [regions, province, district, keyword, split]);
 
   async function recommendRegion() {
-    if (searching.current) return;
+    if (searching.current || !resolveLocation) return;
     searching.current = true;
+    const controller = new AbortController();
+    lookup.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 15_000);
     setLocating(true);
     setSuggestion(undefined);
     setMessage('');
@@ -73,15 +78,20 @@ export function SignupRegionSheet({ regions, selected, allowLocation, onSelect, 
         return;
       }
       const location = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const addresses = await Location.reverseGeocodeAsync(location.coords);
-      const match = matchSignupRegion(regions, addresses);
+      if (controller.signal.aborted) return;
+      const code = await resolveLocation(location.coords.longitude, location.coords.latitude, controller.signal);
+      const match = code ? regions.find(item => item.value === code) : undefined;
       if (match) setSuggestion(match);
       else setMessage('현재 위치에 맞는 동네가 없어요. 직접 검색해 주세요.');
     } catch {
-      setMessage('위치를 확인하지 못했어요. 동네를 검색해 주세요.');
+      if (lookup.current === controller) setMessage('위치를 확인하지 못했어요. 동네를 검색해 주세요.');
     } finally {
-      searching.current = false;
-      setLocating(false);
+      clearTimeout(timeout);
+      if (lookup.current === controller) {
+        lookup.current = null;
+        searching.current = false;
+        setLocating(false);
+      }
     }
   }
 
@@ -105,7 +115,7 @@ export function SignupRegionSheet({ regions, selected, allowLocation, onSelect, 
               <Text style={styles.clear}>×</Text>
             </Pressable>}
           </View>
-          {allowLocation && Platform.OS !== 'web' && (
+          {resolveLocation && Platform.OS !== 'web' && (
             <Pressable accessibilityRole="button" disabled={locating} onPress={recommendRegion} style={styles.locate}>
               <DiscoveryIcon name="pin" size={16} color={SignupColors.text} />
               <Text style={styles.label}>{locating ? '위치 확인 중…' : '현재 위치로 찾기'}</Text>
