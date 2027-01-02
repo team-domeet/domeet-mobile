@@ -66,9 +66,9 @@ export function MatchRequestAction({ target, token, refreshSession }: {
     body = <MeetingButton label={state.data.hasVoted ? '투표 현황 보기' : '투표하기'} onPress={() => openVote(id)} />;
   } else if (state.data.pair?.matchRequestId && state.data.pair.status === 'MATCHED') {
     const id = state.data.pair.matchRequestId;
-    body = <MeetingButton label="매칭된 그룹 · 채팅방 보기" onPress={() => void openMatchChat(token, id)} />;
+    body = <MeetingButton label="채팅방 보기" onPress={() => void openMatchChat(token, id)} />;
   } else if (state.data.pair?.status === 'COOLDOWN' && state.data.pair.reapplyAvailableAt) {
-    body = <MeetingButton muted disabled label={formatReapply(state.data.pair.reapplyAvailableAt) + ' 이후 재신청 가능'} onPress={() => {}} />;
+    body = <MeetingButton muted disabled label={formatReapply(state.data.pair.reapplyAvailableAt) + '부터 재신청 가능'} onPress={() => {}} />;
   } else if (!selected || selected.groupId === groupId) {
     body = <MeetingButton label={selected ? '내 그룹 보기' : '내 그룹 선택하기'} onPress={() => router.push('/my-page')} />;
   } else body = <>
@@ -135,10 +135,11 @@ export function MeetingButton({label='만남 신청', onPress, disabled, muted}:
   </Pressable>;
 }
 
+// 시각 없이 날짜만 보여 주므로 자정이 아니면 다음 날로 올려 안내보다 늦게 열리지 않게 한다.
 function formatReapply(value: string) {
   const date = new Date(value);
-  const time = `${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`;
-  return `${date.getMonth() + 1}월 ${date.getDate()}일 ${time}`;
+  if (date.getHours() || date.getMinutes() || date.getSeconds() || date.getMilliseconds()) date.setDate(date.getDate() + 1);
+  return `${date.getMonth() + 1}월 ${date.getDate()}일`;
 }
 
 function SecondaryButton({label, onPress, disabled}: { label: string; onPress: () => void; disabled?: boolean }) {
