@@ -10,7 +10,8 @@ import { GroupPhoto } from '@/features/groups/group-photo';
 import { useGroupResource } from '@/features/groups/use-group-resource';
 
 import { withParticle } from './particle';
-import { createMatchRequest, listActiveMatchVotes, MatchingRequestError } from './matching-api';
+import { createMatchRequest, getMatchPairStatus, listActiveMatchVotes, MatchingRequestError } from './matching-api';
+import { openMatchChat } from './open-match-chat';
 
 const failureMessages: Record<string, string> = {
   MATCH_REQUEST_GROUP_NOT_AVAILABLE: '참여 신청할 수 있는 내 그룹이 없어요.',
@@ -34,13 +35,15 @@ export function MatchRequestAction({ target, token, refreshSession }: {
   const groupId = target.groupId;
   const load = useCallback(async (signal: AbortSignal) => {
     const mine = await getMyGroups(token, signal);
-    if (!mine.selectedGroupId || mine.selectedGroupId === groupId) return {...mine, vote: undefined};
+    if (!mine.selectedGroupId || mine.selectedGroupId === groupId) return {...mine, pair: undefined, hasVoted: false};
     try {
-      const {votes} = await listActiveMatchVotes(token, signal);
-      const vote = votes.find(v =>
-        (v.requesterGroupId === mine.selectedGroupId && v.targetGroupId === groupId) ||
-        (v.targetGroupId === mine.selectedGroupId && v.requesterGroupId === groupId));
-      return {...mine, vote};
+      const pair = await getMatchPairStatus(token, groupId, signal);
+      let hasVoted = false;
+      if (pair.status === 'VOTING') {
+        const {votes} = await listActiveMatchVotes(token, signal);
+        hasVoted = votes.some(v => v.matchRequestId === pair.matchRequestId && v.hasVoted);
+      }
+      return {...mine, pair, hasVoted};
     } catch (error) {
       if (!signal.aborted && error instanceof MatchingRequestError && error.status === 401) await refreshSession();
       throw error;
@@ -58,9 +61,14 @@ export function MatchRequestAction({ target, token, refreshSession }: {
   let body: ReactNode;
   if (state.status === 'loading') body = <ActivityIndicator accessibilityLabel="선택 그룹 확인 중" />;
   else if (state.status !== 'ready') body = <MeetingButton label="신청 상태 다시 확인" onPress={reload} />;
-  else if (state.data.vote) {
-    const vote = state.data.vote;
-    body = <MeetingButton label={vote.hasVoted ? '투표 현황 보기' : '투표하기'} onPress={() => openVote(vote.matchRequestId)} />;
+  else if (state.data.pair?.matchRequestId && state.data.pair.status === 'VOTING') {
+    const id = state.data.pair.matchRequestId;
+    body = <MeetingButton label={state.data.hasVoted ? '투표 현황 보기' : '투표하기'} onPress={() => openVote(id)} />;
+  } else if (state.data.pair?.matchRequestId && state.data.pair.status === 'MATCHED') {
+    const id = state.data.pair.matchRequestId;
+    body = <MeetingButton label="채팅방 보기" onPress={() => void openMatchChat(token, id)} />;
+  } else if (state.data.pair?.status === 'COOLDOWN' && state.data.pair.reapplyAvailableAt) {
+    body = <MeetingButton muted disabled label={formatReapply(state.data.pair.reapplyAvailableAt) + '부터 재신청 가능'} onPress={() => {}} />;
   } else if (!selected || selected.groupId === groupId) {
     body = <MeetingButton label={selected ? '내 그룹 보기' : '내 그룹 선택하기'} onPress={() => router.push('/my-page')} />;
   } else body = <>
@@ -118,12 +126,20 @@ export function MatchRequestAction({ target, token, refreshSession }: {
   </>;
 }
 
-export function MeetingButton({label='만남 신청', onPress, disabled}: {
-  label?: string; onPress: () => void; disabled?: boolean;
+export function MeetingButton({label='만남 신청', onPress, disabled, muted}: {
+  label?: string; onPress: () => void; disabled?: boolean; muted?: boolean;
 }) {
-  return <Pressable accessibilityRole="button" disabled={disabled} style={({pressed}) => [styles.button, (disabled || pressed) && {opacity:0.7}]} onPress={onPress}>
-    <Text style={{color:'white',fontSize:16,fontWeight:'700'}}>{label}</Text>
+  return <Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={onPress}
+    style={({pressed}) => [styles.button, muted && styles.muted, !muted && (disabled || pressed) && {opacity:0.7}]}>
+    <Text numberOfLines={1} style={{color:muted ? '#687587' : 'white',fontSize:muted ? 15 : 16,fontWeight:'700'}}>{label}</Text>
   </Pressable>;
+}
+
+// 시각 없이 날짜만 보여 주므로 자정이 아니면 다음 날로 올려 안내보다 늦게 열리지 않게 한다.
+function formatReapply(value: string) {
+  const date = new Date(value);
+  if (date.getHours() || date.getMinutes() || date.getSeconds() || date.getMilliseconds()) date.setDate(date.getDate() + 1);
+  return `${date.getMonth() + 1}월 ${date.getDate()}일`;
 }
 
 function SecondaryButton({label, onPress, disabled}: { label: string; onPress: () => void; disabled?: boolean }) {
@@ -182,6 +198,7 @@ function GroupRow({label, group, token}: { label: string; group: SheetGroup; tok
 
 const styles = StyleSheet.create({
   button:{backgroundColor:SignupColors.accent,minHeight:54,borderRadius:15,justifyContent:'center',alignItems:'center'},
+  muted:{backgroundColor:'#F2F3F7',paddingHorizontal:12},
   secondary:{backgroundColor:'#F2F3F7',minHeight:54,borderRadius:15,justifyContent:'center',alignItems:'center'},
   backdrop:{flex:1,backgroundColor:'#0006',justifyContent:'flex-end'},
   sheet:{backgroundColor:'white',paddingHorizontal:20,paddingTop:10,paddingBottom:12,borderTopLeftRadius:24,borderTopRightRadius:24,gap:14},

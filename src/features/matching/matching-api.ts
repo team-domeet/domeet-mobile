@@ -46,6 +46,17 @@ async function request(token: string, path: string, signal: AbortSignal, method:
   return response.json();
 }
 
+export type MatchPairStatus = {
+  selectedGroupId: number | null;
+  status: 'NONE' | 'VOTING' | 'MATCHED' | 'COOLDOWN';
+  matchRequestId: number | null;
+  reapplyAvailableAt: string | null;
+};
+
+export function getMatchPairStatus(token: string, groupId: number, signal: AbortSignal): Promise<MatchPairStatus> {
+  return request(token, `groups/${groupId}/match-status`, signal, 'GET');
+}
+
 export function createMatchRequest(token: string, groupId: number, signal: AbortSignal): Promise<{ matchRequestId: number }> {
   return request(token, `groups/${groupId}/match-requests`, signal, 'POST');
 }
