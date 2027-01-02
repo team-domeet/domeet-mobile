@@ -68,7 +68,7 @@ export function MatchRequestAction({ target, token, refreshSession }: {
     const id = state.data.pair.matchRequestId;
     body = <MeetingButton label="매칭된 그룹 · 채팅방 보기" onPress={() => void openMatchChat(token, id)} />;
   } else if (state.data.pair?.status === 'COOLDOWN' && state.data.pair.reapplyAvailableAt) {
-    body = <MeetingButton muted disabled label={formatReapply(state.data.pair.reapplyAvailableAt) + '부터 다시 신청할 수 있어요'} onPress={() => {}} />;
+    body = <MeetingButton muted disabled label={formatReapply(state.data.pair.reapplyAvailableAt) + ' 이후 재신청 가능'} onPress={() => {}} />;
   } else if (!selected || selected.groupId === groupId) {
     body = <MeetingButton label={selected ? '내 그룹 보기' : '내 그룹 선택하기'} onPress={() => router.push('/my-page')} />;
   } else body = <>
