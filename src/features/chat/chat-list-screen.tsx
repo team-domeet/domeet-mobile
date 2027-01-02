@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import { Link, useFocusEffect } from 'expo-router';
+import { Link, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Button, FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -43,6 +43,14 @@ function ChatRooms({ token, onExpired }: { token: string; onExpired: () => Promi
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const chosen = useRef(false);
+  const { tab: requested, at } = useLocalSearchParams<{ tab?: string; at?: string }>();
+  const [handled, setHandled] = useState<string>();
+
+  // 매칭 성사 화면처럼 특정 탭으로 보낸 경우 저장된 탭보다 우선한다. at은 같은 탭으로 다시 보낼 때를 구분한다.
+  if (requested === 'OFFICIAL' && at && handled !== at) {
+    setHandled(at);
+    setTab(1);
+  }
 
   useEffect(() => {
     let active = true;

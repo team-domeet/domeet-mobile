@@ -89,7 +89,8 @@ export function PreviewDetail({index}: {index:number}) {
       actions={<MeetingButton onPress={() => setOpen(true)} />}>
       <MemberGallery members={members} count={memberCount}/>
     </DetailView>
-    {open && <MeetingSheet name="내 그룹 (미리보기)" cancel={() => setOpen(false)} confirm={() => {
+    {open && <MeetingSheet mine={{groupId:0,name:'내 그룹 (미리보기)',memberCount:3,profileImageKey:null}}
+      target={{groupId:index+1,name,memberCount,profileImageKey:null}} cancel={() => setOpen(false)} confirm={() => {
       setOpen(false);
       Alert.alert('미리보기','실제 신청이나 투표는 진행되지 않아요.');
     }}/>}
