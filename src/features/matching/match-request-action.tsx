@@ -1,12 +1,15 @@
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SignupColors } from '@/constants/theme';
 import { getMyGroups } from '@/features/groups/group-api';
+import { GroupPhoto } from '@/features/groups/group-photo';
 import { useGroupResource } from '@/features/groups/use-group-resource';
 
+import { withParticle } from './particle';
 import { createMatchRequest, listActiveMatchVotes, MatchingRequestError } from './matching-api';
 
 const failureMessages: Record<string, string> = {
@@ -20,13 +23,15 @@ const failureMessages: Record<string, string> = {
   MATCH_TARGET_NOT_FOUND: '신청할 그룹을 찾을 수 없어요.',
 };
 
-export function MatchRequestAction({ targetCount, token, groupId, refreshSession }: {
-  targetCount: number;
+export type SheetGroup = { groupId: number; name: string; memberCount: number; profileImageKey: string | null };
+
+export function MatchRequestAction({ target, token, refreshSession }: {
+  target: SheetGroup;
   token: string;
-  groupId: number;
   refreshSession: () => Promise<void>;
 }) {
   const router = useRouter();
+  const groupId = target.groupId;
   const load = useCallback(async (signal: AbortSignal) => {
     const mine = await getMyGroups(token, signal);
     if (!mine.selectedGroupId || mine.selectedGroupId === groupId) return {...mine, vote: undefined};
@@ -43,26 +48,29 @@ export function MatchRequestAction({ targetCount, token, groupId, refreshSession
   }, [token, groupId, refreshSession]);
   const { state, reload, update, saving, actionError } = useGroupResource(load, refreshSession);
   const [confirming, setConfirming] = useState(false);
+  const [created, setCreated] = useState<{ id: number; mine: string }>();
   const [feedback, setFeedback] = useState('');
   const selected = state.status === 'ready'
     ? state.data.groups.find((group) => group.groupId === state.data.selectedGroupId) : undefined;
+  const openVote = (id: number) => router.push({ pathname: '/match-votes/[id]', params: { id: String(id) } });
 
-  if (state.status === 'loading') return <ActivityIndicator accessibilityLabel="선택 그룹 확인 중" />;
-  if (state.status !== 'ready') return <MeetingButton label="신청 상태 다시 확인" onPress={reload} />;
-  const vote = state.data.vote;
-  if (vote) return <MeetingButton label={vote.hasVoted ? '투표 현황 보기' : '투표하기'}
-    onPress={() => router.push({pathname:'/match-votes/[id]',params:{id:String(vote.matchRequestId)}})} />;
-  if (!selected || selected.groupId === groupId) {
-    return <MeetingButton label={selected ? '내 그룹 보기' : '내 그룹 선택하기'} onPress={() => router.push('/my-page')} />;
-  }
-  return <>
+  // 신청 직후 목록을 다시 불러오는 동안에도 완료 시트가 닫히지 않도록 본문과 분리한다.
+  let body: ReactNode;
+  if (state.status === 'loading') body = <ActivityIndicator accessibilityLabel="선택 그룹 확인 중" />;
+  else if (state.status !== 'ready') body = <MeetingButton label="신청 상태 다시 확인" onPress={reload} />;
+  else if (state.data.vote) {
+    const vote = state.data.vote;
+    body = <MeetingButton label={vote.hasVoted ? '투표 현황 보기' : '투표하기'} onPress={() => openVote(vote.matchRequestId)} />;
+  } else if (!selected || selected.groupId === groupId) {
+    body = <MeetingButton label={selected ? '내 그룹 보기' : '내 그룹 선택하기'} onPress={() => router.push('/my-page')} />;
+  } else body = <>
     {(feedback || actionError) && <Text accessibilityRole="alert">{feedback || '신청 결과를 알림함에서 확인해 주세요.'}</Text>}
     <MeetingButton onPress={() => {
-      if (selected.memberCount < 2 || targetCount < 2) {
+      if (selected.memberCount < 2 || target.memberCount < 2) {
         Alert.alert('만남 신청', '양쪽 그룹 모두 2명 이상이어야 신청할 수 있어요.');
       } else setConfirming(true);
     }} />
-    {confirming && <MeetingSheet name={selected.name} saving={saving} cancel={() => setConfirming(false)}
+    {confirming && <MeetingSheet token={token} mine={selected} target={target} saving={saving} cancel={() => setConfirming(false)}
       confirm={() => void update(async (signal) => {
             setFeedback('');
             const latest = await getMyGroups(token, signal);
@@ -77,10 +85,10 @@ export function MatchRequestAction({ targetCount, token, groupId, refreshSession
               return;
             }
             try {
-              const created = await createMatchRequest(token, groupId, signal);
+              const result = await createMatchRequest(token, groupId, signal);
               if (!signal.aborted) {
                 setConfirming(false);
-                router.push({ pathname: '/match-votes/[id]', params: { id: String(created.matchRequestId) } });
+                setCreated({ id: result.matchRequestId, mine: selected.name });
               }
             } catch (error) {
               if (signal.aborted) throw error;
@@ -93,33 +101,105 @@ export function MatchRequestAction({ targetCount, token, groupId, refreshSession
             }
           }).finally(() => setConfirming(false))} />}
   </>;
+
+  return <>
+    {body}
+    {created && <Sheet onClose={() => setCreated(undefined)}>
+      <View style={styles.doneBadge}>
+        <Image accessible={false} source={require('@/assets/images/matching/check.svg')} tintColor={SignupColors.accent} style={styles.doneIcon} />
+      </View>
+      <Text style={[styles.title, styles.center]}>참여 신청이 완료됐어요!</Text>
+      <Text style={[styles.body, styles.center]}>{withParticle(created.mine, '과', '와')} {target.name}의{'\n'}매칭 투표가 시작됐어요.</Text>
+      <View style={styles.buttons}>
+        <MeetingButton label="투표 현황 보기" onPress={() => { const id = created.id; setCreated(undefined); openVote(id); }} />
+        <SecondaryButton label="닫기" onPress={() => setCreated(undefined)} />
+      </View>
+    </Sheet>}
+  </>;
 }
 
 export function MeetingButton({label='만남 신청', onPress, disabled}: {
   label?: string; onPress: () => void; disabled?: boolean;
 }) {
-  return <Pressable accessibilityRole="button" disabled={disabled} style={styles.button} onPress={onPress}>
+  return <Pressable accessibilityRole="button" disabled={disabled} style={({pressed}) => [styles.button, (disabled || pressed) && {opacity:0.7}]} onPress={onPress}>
     <Text style={{color:'white',fontSize:16,fontWeight:'700'}}>{label}</Text>
   </Pressable>;
 }
 
-export function MeetingSheet({name, saving, cancel, confirm}: {
-  name: string; saving?: boolean; cancel: () => void; confirm: () => void;
-}) {
-  return <Modal transparent animationType="slide" onRequestClose={() => { if (!saving) cancel(); }}>
-    <View style={{flex:1,backgroundColor:'#0006',justifyContent:'flex-end'}}>
-      <Pressable style={{flex:1}} disabled={saving} onPress={cancel}/>
+function SecondaryButton({label, onPress, disabled}: { label: string; onPress: () => void; disabled?: boolean }) {
+  return <Pressable accessibilityRole="button" disabled={disabled} style={({pressed}) => [styles.secondary, pressed && {opacity:0.7}]} onPress={onPress}>
+    <Text style={{color:'#262E3B',fontSize:16,fontWeight:'600'}}>{label}</Text>
+  </Pressable>;
+}
+
+function Sheet({children, onClose, locked}: { children: ReactNode; onClose: () => void; locked?: boolean }) {
+  return <Modal transparent animationType="slide" statusBarTranslucent onRequestClose={() => { if (!locked) onClose(); }}>
+    <View style={styles.backdrop}>
+      <Pressable accessibilityLabel="닫기" style={{flex:1}} disabled={locked} onPress={onClose}/>
       <SafeAreaView edges={['bottom']} style={styles.sheet}>
-        <Text style={{color:'#171B25',fontWeight:'800',fontSize:21}}>이 그룹과 만나볼까요?</Text>
-        <Text style={{color:'#4D596B',lineHeight:23}}>신청 그룹 · {name}{'\n'}신청하면 양쪽 그룹의 투표가 바로 시작돼요. 신청 후에는 취소할 수 없어요.</Text>
-        <MeetingButton label={saving?'신청 중…':'투표 시작하기'} disabled={saving} onPress={confirm}/>
-        <Pressable disabled={saving} style={{alignSelf:'center',padding:10}} onPress={cancel}><Text style={{color:'#525E71'}}>취소</Text></Pressable>
+        <View style={styles.handle} />
+        {children}
       </SafeAreaView>
     </View>
   </Modal>;
 }
 
+/** token이 없으면(미리보기) 사진 대신 기본 아이콘을 보여 준다. */
+export function MeetingSheet({token, mine, target, saving, cancel, confirm}: {
+  token?: string; mine: SheetGroup; target: SheetGroup; saving?: boolean; cancel: () => void; confirm: () => void;
+}) {
+  return <Sheet locked={saving} onClose={cancel}>
+    <Text style={[styles.title, styles.center]}>참여 신청할까요?</Text>
+    <Text style={[styles.body, styles.center]}>현재 활동 그룹으로 {target.name}에게{'\n'}참여 신청해요.</Text>
+    <View style={styles.groups}>
+      <GroupRow label="내 그룹" group={mine} token={token} />
+      <View style={styles.divider} />
+      <GroupRow label="상대 그룹" group={target} token={token} />
+    </View>
+    <View style={styles.notice}>
+      <Image accessible={false} source={require('@/assets/images/matching/info.svg')} tintColor="#8A94A6" style={styles.noticeIcon} />
+      <View style={{flex:1,gap:4}}>
+        <Text style={styles.noticeText}>신청하면 양쪽 그룹의 찬반 투표가 24시간 동안 진행돼요.</Text>
+        <Text style={styles.noticeText}>양쪽 그룹 모두 절반 이상 찬성하면 매칭이 성사돼요.</Text>
+        <Text style={styles.noticeText}>신청 후에는 취소할 수 없어요.</Text>
+      </View>
+    </View>
+    <View style={styles.buttons}>
+      <MeetingButton label={saving ? '신청 중…' : '참여 신청하기'} disabled={saving} onPress={confirm}/>
+      <SecondaryButton label="취소" disabled={saving} onPress={cancel} />
+    </View>
+  </Sheet>;
+}
+
+function GroupRow({label, group, token}: { label: string; group: SheetGroup; token?: string }) {
+  return <View style={styles.row}>
+    <Text style={styles.rowLabel}>{label}</Text>
+    <GroupPhoto groupId={group.groupId} photoKey={token ? group.profileImageKey : null} name={group.name} token={token ?? ''} style={styles.avatar} />
+    <Text style={styles.rowName} numberOfLines={1}>{group.name}</Text>
+    <Text style={styles.rowCount}>{group.memberCount}명</Text>
+  </View>;
+}
+
 const styles = StyleSheet.create({
-  button:{backgroundColor:SignupColors.accent,minHeight:52,borderRadius:15,justifyContent:'center',alignItems:'center'},
-  sheet:{backgroundColor:'white',padding:22,borderTopLeftRadius:24,borderTopRightRadius:24,gap:14},
+  button:{backgroundColor:SignupColors.accent,minHeight:54,borderRadius:15,justifyContent:'center',alignItems:'center'},
+  secondary:{backgroundColor:'#F2F3F7',minHeight:54,borderRadius:15,justifyContent:'center',alignItems:'center'},
+  backdrop:{flex:1,backgroundColor:'#0006',justifyContent:'flex-end'},
+  sheet:{backgroundColor:'white',paddingHorizontal:20,paddingTop:10,paddingBottom:12,borderTopLeftRadius:24,borderTopRightRadius:24,gap:14},
+  handle:{alignSelf:'center',width:40,height:4,borderRadius:2,backgroundColor:'#D9DDE4',marginBottom:10},
+  title:{color:'#171B25',fontWeight:'800',fontSize:21},
+  body:{color:'#687587',fontSize:15,lineHeight:22},
+  center:{textAlign:'center'},
+  groups:{backgroundColor:'#F6F7F9',borderRadius:16,paddingHorizontal:16,paddingVertical:6,marginTop:6},
+  row:{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:10},
+  rowLabel:{width:64,color:'#687587',fontSize:14},
+  avatar:{width:44,height:44,aspectRatio:1,borderRadius:22},
+  rowName:{flex:1,color:'#171B25',fontSize:16,fontWeight:'700'},
+  rowCount:{color:'#687587',fontSize:14},
+  divider:{height:StyleSheet.hairlineWidth,backgroundColor:'#DDE1E7',marginLeft:76},
+  notice:{flexDirection:'row',gap:10,backgroundColor:'#F6F7F9',borderRadius:14,padding:14},
+  noticeIcon:{width:18,height:18,marginTop:1},
+  noticeText:{color:'#687587',fontSize:13,lineHeight:19},
+  buttons:{gap:10,marginTop:6},
+  doneBadge:{alignSelf:'center',width:84,height:84,borderRadius:42,backgroundColor:'#FFF1ED',alignItems:'center',justifyContent:'center',marginTop:8},
+  doneIcon:{width:40,height:40},
 });

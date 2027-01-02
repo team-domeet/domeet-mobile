@@ -105,7 +105,8 @@ function GroupDetails({ age, token, groupId, refreshSession, invited }: {
       <Stack.Screen options={{headerShown:false}} />
       <DetailView group={group} age={age} liked={group.isFavorite} saving={saving} cover={cover}
         more={mine.state.status === 'loading' ? null : <GroupReportAction token={token} groupId={groupId} refreshSession={refreshSession} />}
-        actions={<MatchRequestAction targetCount={group.memberCount} token={token} groupId={groupId} refreshSession={refreshSession} />}
+        actions={<MatchRequestAction token={token} refreshSession={refreshSession}
+          target={{ groupId, name: group.name, memberCount: group.memberCount, profileImageKey: group.profileImageKey }} />}
         footer={mine.state.status === 'loading' ? <ActivityIndicator accessibilityLabel="내 그룹 확인 중" style={{flex:1,minHeight:52}} />
           : invited ? <JoinInvitation token={token} groupId={groupId} refreshSession={refreshSession}
             onJoined={() => { mine.reload(); reload(); }} /> : undefined}
