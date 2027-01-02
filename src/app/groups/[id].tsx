@@ -84,7 +84,7 @@ function GroupDetails({ age, token, groupId, refreshSession }: {
   if (membership) return (
     <>
       <Stack.Screen options={{headerShown:false}} />
-      <MyGroupDetail group={group} age={age} cover={cover} token={token} groupId={groupId} refreshSession={refreshSession}
+      <MyGroupDetail group={group} age={age} cover={cover} hasPhoto={!!group.profileImageKey} token={token} groupId={groupId} refreshSession={refreshSession}
         onChanged={() => { mine.reload(); reload(); }}>
         {profiles}
       </MyGroupDetail>

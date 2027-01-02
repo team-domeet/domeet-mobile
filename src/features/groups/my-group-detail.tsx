@@ -16,6 +16,7 @@ type Props = Pick<ComponentProps<typeof DetailView>, 'group' | 'age' | 'cover'> 
   groupId: number;
   refreshSession: () => Promise<void>;
   onChanged: () => void;
+  hasPhoto: boolean;
   children: ReactNode;
 };
 
@@ -31,7 +32,7 @@ const errors: Record<string, string> = {
 };
 
 /** 내가 속한 그룹의 상세 화면. 본문은 일반 그룹 상세와 같고 하단·••• 메뉴만 관리 동작으로 바뀐다. */
-export function MyGroupDetail({ token, groupId, refreshSession, onChanged, children, ...view }: Props) {
+export function MyGroupDetail({ token, groupId, refreshSession, onChanged, hasPhoto, children, cover, ...view }: Props) {
   const load = useCallback((signal: AbortSignal) => getGroupManagement(token, groupId, signal), [token, groupId]);
   const pending = useCallback((signal: AbortSignal) => getPendingDelegations(token, groupId, signal), [token, groupId]);
   const management = useGroupResource(load, refreshSession);
@@ -101,7 +102,20 @@ export function MyGroupDetail({ token, groupId, refreshSession, onChanged, child
       </View>
     </> : null;
 
+  const edit = () => router.push({ pathname: '/create-group', params: { editGroupId: String(groupId) } });
+  const manage = !!info?.canManage;
+
   return <DetailView {...view} footer={footer}
+    cover={<View>
+      {cover}
+      {manage && !hasPhoto && <Pressable accessibilityRole="button" onPress={edit} style={styles.addPhoto}>
+        <Text style={styles.addPhotoText}>＋ 대표 사진 추가</Text>
+      </Pressable>}
+    </View>}
+    emptyDescription={manage ? <Pressable accessibilityRole="button" onPress={edit} style={[styles.hintCard, { marginTop: 15 }]}>
+      <Text style={styles.hintTitle}>그룹 소개를 써 보세요 ›</Text>
+      <Text style={styles.hintDetail}>어떤 친구들인지 알려 주면 다른 그룹이 만남을 신청하기 쉬워요.</Text>
+    </Pressable> : undefined}
     more={info ? <MyGroupMenu busy={busy} leader={info.isLeader && !last} last={last} candidates={info.candidates}
       onLeave={leave} onDelegate={delegate} /> : null}>
     {!!notice && <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text>}
@@ -130,7 +144,16 @@ export function MyGroupDetail({ token, groupId, refreshSession, onChanged, child
       </Pressable>
     )}
     {children}
+    {manage && info.memberCount === 1 && <InviteFriends groupId={groupId} token={token} full={false} refreshSession={refreshSession}
+      Trigger={InviteHint} />}
   </DetailView>;
+}
+
+function InviteHint({ onPress, busy }: { onPress: () => void; busy: boolean }) {
+  return <Pressable accessibilityRole="button" disabled={busy} onPress={onPress} style={[styles.hintCard, { marginTop: 14 }]}>
+    <Text style={styles.hintTitle}>{busy ? '초대 링크 만드는 중…' : '친구를 초대해 보세요 ›'}</Text>
+    <Text style={styles.hintDetail}>2명 이상이어야 다른 그룹에 만남을 신청할 수 있어요.</Text>
+  </Pressable>;
 }
 
 function MyGroupMenu({ busy, leader, last, candidates, onLeave, onDelegate }: {
@@ -192,6 +215,11 @@ const styles = StyleSheet.create({
   requestDetail: { fontSize: 13, lineHeight: 19, color: colors.secondaryText },
   requestActions: { flexDirection: 'row', gap: 8, marginTop: 6 },
   requestButton: { flex: 1, minHeight: 44, borderRadius: 12 },
+  addPhoto: { position: 'absolute', right: 16, bottom: 32, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: '#fffd' },
+  addPhotoText: { fontSize: 13, fontWeight: '600', color: colors.accentText },
+  hintCard: { padding: 14, gap: 4, borderRadius: 14, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#FFC2B5', backgroundColor: '#FFF8F6' },
+  hintTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+  hintDetail: { fontSize: 13, lineHeight: 19, color: colors.secondaryText },
   overlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(15,23,42,0.36)' },
   sheet: { marginTop: 'auto', maxHeight: '80%', backgroundColor: colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
   content: { width: '100%', maxWidth: 480, alignSelf: 'center', padding: 20, gap: 8 },
