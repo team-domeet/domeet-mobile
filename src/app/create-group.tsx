@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams, Redirect, Stack, usePreventRemove } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { InterestGrid, maxInterests } from '@/components/interest-grid';
@@ -96,7 +96,22 @@ function CreateGroupForm({ token, onExpired, initial }: FormProps & { initial?: 
   const region = regions.find((item) => item.value === regionCode);
   // 동네 목록을 받기 전에도 수정 중인 그룹의 기존 동네를 보여준다.
   const regionName = region?.label ?? (initial && regionCode === initial.region.code ? initial.region.name : undefined);
-  usePreventRemove(busy && createdId === undefined);
+  const changed = initial
+    ? name.trim() !== initial.name || description.trim() !== (initial.description ?? '').trim()
+      || regionCode !== initial.region.code || !!photo || existingPhoto !== initial.profileImageKey
+      || interestIds.length !== initial.interests.length || initial.interests.some((item) => !interestIds.includes(item.id))
+    : !!(name.trim() || description.trim() || regionCode || interestIds.length || photo);
+  const [leaving, setLeaving] = useState(false);
+  // 수정 화면은 바뀐 내용이 있어야 저장할 수 있다.
+  const blocked = (!valid && !uncertain) || (!!initial && !changed);
+  usePreventRemove(createdId === undefined && (busy || (changed && !leaving)), ({ repeat }) => {
+    if (busy) return;
+    Alert.alert(initial ? '수정을 그만둘까요?' : '그룹 만들기를 그만둘까요?',
+      initial ? '변경한 내용은 저장되지 않아요.' : '입력한 내용은 저장되지 않아요.', [
+        { text: initial ? '계속 수정' : '계속 만들기', style: 'cancel' },
+        { text: '나가기', style: 'destructive', onPress: () => { setLeaving(true); repeat(); } },
+      ]);
+  });
   useEffect(() => () => { request.current?.abort(); request.current = null; }, []);
 
   async function choosePhoto() {
@@ -233,7 +248,7 @@ function CreateGroupForm({ token, onExpired, initial }: FormProps & { initial?: 
     <View style={styles.footer}>
       {!!message && <Text accessibilityRole="alert" style={styles.error}>{message}</Text>}
       <SignupPrimaryButton label={busy ? '처리 중…' : initial ? '수정 내용 저장' : uncertain ? '생성 결과 다시 확인' : '그룹 만들기'}
-        busy={busy} disabled={!valid && !uncertain} style={busy || (!valid && !uncertain) ? styles.disabled : undefined}
+        busy={busy} disabled={blocked} style={busy || blocked ? styles.disabled : undefined}
         onPress={() => void submit()} />
     </View>
     {choosingRegion && <SignupRegionSheet regions={regions} selected={regionCode}
