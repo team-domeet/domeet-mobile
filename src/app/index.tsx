@@ -24,7 +24,7 @@ export default function IndexScreen() {
       </SafeAreaView>
     );
   }
-  if (session?.type === 'authenticated') return <Redirect href={getPendingInvitation() ? '/group-start' : '/home'} />;
+  if (session?.type === 'authenticated') return <Redirect href={getPendingInvitation() ? '/invitation' : '/home'} />;
   return <LoginScreen />;
 }
 
