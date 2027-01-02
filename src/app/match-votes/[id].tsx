@@ -12,6 +12,7 @@ import { useMemberSession } from '@/features/auth/member-session';
 import { getGroupDetail, getMyGroups, type GroupDetail } from '@/features/groups/group-api';
 import { GroupPhoto } from '@/features/groups/group-photo';
 import { getMatchVoteStatus, MatchingRequestError, submitMatchVote, type MatchVoteStatus, type VoteChoice } from '@/features/matching/matching-api';
+import { openMatchChat } from '@/features/matching/open-match-chat';
 import { withParticle } from '@/features/matching/particle';
 
 type Snapshot = { vote: MatchVoteStatus; receivedAt: number };
@@ -150,7 +151,7 @@ function MatchVote({ token, matchId, refreshSession }: {
   const ordered = mine && other ? [mine, other] : vote.groups;
   const name = (group?: VoteGroup) => group?.groupName ?? info.details[group?.groupId ?? 0]?.name ?? '상대 그룹';
 
-  if (vote.status === 'MATCHED') return <MatchedView token={token} groups={ordered} info={info} name={name} />;
+  if (vote.status === 'MATCHED') return <MatchedView token={token} matchId={matchId} groups={ordered} info={info} name={name} />;
   if (vote.status !== 'VOTING') {
     return <ResultView title={vote.status === 'FAILED' ? '매칭 투표가 종료됐어요' : '매칭이 종료됐어요'} home
       target={other ? name(other) : undefined}
@@ -262,8 +263,8 @@ const confetti = [
   { top: 230, left: 50, rotate: '-20deg', color: '#C6CDD8', w: 7, h: 12 },
 ] as const;
 
-function MatchedView({ token, groups, info, name }: {
-  token: string; groups: VoteGroup[]; info: GroupInfo; name: (group?: VoteGroup) => string;
+function MatchedView({ token, matchId, groups, info, name }: {
+  token: string; matchId: number; groups: VoteGroup[]; info: GroupInfo; name: (group?: VoteGroup) => string;
 }) {
   return <>
     <SettingsHeader title="" />
@@ -300,7 +301,7 @@ function MatchedView({ token, groups, info, name }: {
         <Text style={styles.infoText}>이제 두 그룹이 공식 채팅방에서{'\n'}함께 대화를 시작할 수 있어요.</Text>
       </View>
     </ScrollView>
-    <Footer label="채팅방 입장하기" onPress={() => router.push({ pathname: '/chat', params: { tab: 'OFFICIAL', at: String(Date.now()) } })} />
+    <Footer label="채팅방 입장하기" onPress={() => void openMatchChat(token, matchId)} />
   </>;
 }
 

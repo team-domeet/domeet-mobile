@@ -8,6 +8,7 @@ export type ChatRoom = {
   roomType: 'GROUP' | 'OFFICIAL';
   groupName: string;
   groupId?: number | null;
+  matchRequestId?: number | null;
   profileImageKey?: string | null;
   unreadCount: number;
   participantCount: number;
