@@ -26,7 +26,7 @@ export function DiscoveryCard({ group, token, preview }: {
   return (
     <View style={[styles.card, { borderColor: theme.backgroundElement, backgroundColor: theme.background }]}>
       <CardLink age={age} id={group.id} preview={!!preview}>
-        <Pressable style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.75 : 1 })}>
+        <Pressable style={styles.press}>
           <View>
             {preview ? <Image source={{ uri: preview.cover }} style={styles.cover} /> : group.profileImageKey ? <GroupPhoto groupId={group.id} photoKey={group.profileImageKey} name={group.name} token={token} style={styles.cover} /> :
               <View style={[styles.cover, { backgroundColor, alignItems: 'center', justifyContent: 'center' }]}>
@@ -75,6 +75,7 @@ function CardLink({ age, id, preview, children }: { age: number | null; id: numb
 
 const styles = StyleSheet.create({
   card: { flex: 1, maxWidth: '49%', borderWidth: 1, borderRadius: 17, overflow: 'hidden' },
+  press: { flex: 1 },
   cover: { width: '100%', aspectRatio: 2, borderRadius: 0 },
   people: { position: 'absolute', top: 7, right: 7, flexDirection: 'row' },
   avatar: { marginLeft: -4, width: 20, height: 20, borderRadius: 10, overflow: 'hidden', borderWidth: 1, borderColor: 'white', backgroundColor: '#707889CA', justifyContent: 'center', alignItems: 'center' },
