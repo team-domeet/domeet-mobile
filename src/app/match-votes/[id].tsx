@@ -237,13 +237,16 @@ function Progress({ group, name, label }: { group: VoteGroup; name: string; labe
   const reached = group.eligibleVoterCount > 0 && group.approveCount >= required;
   const ratio = group.eligibleVoterCount > 0 ? Math.min(1, group.approveCount / group.eligibleVoterCount) : 0;
   return <View style={styles.progress} accessible
-    accessibilityLabel={`${label ? label + ' ' : ''}${name}, 유효 투표자 ${group.eligibleVoterCount}명 중 ${group.approveCount}명 찬성${reached ? ', 찬성 조건 충족' : ''}`}>
+    accessibilityLabel={`${label ? label + ' ' : ''}${name}, 유효 투표자 ${group.eligibleVoterCount}명 중 ${group.approveCount}명 찬성${reached ? ', 통과' : ''}`}>
     {!!label && <Text style={styles.hint}>{label}</Text>}
     <View style={styles.progressHead}>
       <Text style={styles.progressName} numberOfLines={1}>{name}</Text>
       <Text style={styles.count}><Text style={styles.countStrong}>{group.approveCount}</Text>/{group.eligibleVoterCount}명 찬성</Text>
-      {reached && <View style={styles.reached}>
-        <Image accessible={false} source={require('@/assets/images/matching/check.svg')} tintColor="#FFFFFF" style={styles.reachedIcon} />
+      {reached && <View style={styles.passed}>
+        <View style={styles.reached}>
+          <Image accessible={false} source={require('@/assets/images/matching/check.svg')} tintColor="#FFFFFF" style={styles.reachedIcon} />
+        </View>
+        <Text style={styles.passedText}>통과!</Text>
       </View>}
     </View>
     <View style={styles.track}><View style={[styles.fill, { width: `${ratio * 100}%` }]} /></View>
@@ -358,6 +361,8 @@ const styles = StyleSheet.create({
   countStrong: { color: ink, fontSize: 22, fontWeight: '700' },
   reached: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#22A45D', alignItems: 'center', justifyContent: 'center' },
   reachedIcon: { width: 13, height: 13 },
+  passed: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  passedText: { color: '#1E8E50', fontSize: 14, fontWeight: '700' },
   track: { height: 10, borderRadius: 5, backgroundColor: '#EEF0F3', overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 5, backgroundColor: SignupColors.accent },
   error: { color: SignupColors.accentText, fontSize: 14 },
