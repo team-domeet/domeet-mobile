@@ -1,6 +1,6 @@
-import { Redirect, useFocusEffect } from 'expo-router';
+import { Redirect, router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SettingsButton, SettingsEmpty, SettingsHeader } from '@/components/settings-ui';
@@ -85,7 +85,9 @@ function History({ token, refreshSession }: { token: string; refreshSession: () 
       </ThemedText>}
       ListEmptyComponent={!busy && !failure ? <SettingsEmpty>아직 종료된 투표가 없어요</SettingsEmpty> : undefined}
       renderItem={({ item }) => (
-        <View style={[styles.item, { borderColor: theme.backgroundElement }]}>
+        <Pressable accessibilityRole="button" accessibilityHint="투표 결과를 열어요"
+          onPress={() => router.push({ pathname: '/match-votes/[id]', params: { id: String(item.matchRequestId) } })}
+          style={({ pressed }) => [styles.item, { borderColor: theme.backgroundElement }, pressed && styles.pressed]}>
           <View style={styles.row}>
             <ThemedText style={styles.name}>{item.targetGroupName}</ThemedText>
             <ThemedText type="smallBold" themeColor="textSecondary" style={item.status === 'MATCHED' && styles.success}>
@@ -96,7 +98,7 @@ function History({ token, refreshSession }: { token: string; refreshSession: () 
           <ThemedText themeColor="textSecondary" type="small">
             {new Date(item.voteEndedAt).toLocaleDateString('ko-KR')} · 내 투표 {item.myChoice === 'APPROVE' ? '찬성' : '반대'}
           </ThemedText>
-        </View>
+        </Pressable>
       )}
       ListFooterComponentStyle={styles.footer}
       ListFooterComponent={busy ? <ActivityIndicator accessibilityLabel="매칭 내역 불러오는 중" /> : failure ? (
@@ -116,5 +118,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   name: { flex: 1, fontWeight: '700', fontSize: 17 },
   success: { color: SignupColors.accentText },
+  pressed: { opacity: 0.6 },
   footer: { marginTop: 16, gap: 12 },
 });

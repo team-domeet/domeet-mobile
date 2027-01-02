@@ -14,19 +14,6 @@ export type InboxNotification = {
 
 type InboxPage = { notifications: InboxNotification[]; nextBeforeId: number | null };
 
-export type NotificationVoteStatus = {
-  status: 'VOTING' | 'MATCHED' | 'FAILED' | 'ENDED';
-  myChoice: 'APPROVE' | 'REJECT' | null;
-  remainingSeconds: number;
-  groups: {
-    groupId: number;
-    eligibleVoterCount: number;
-    approveCount: number;
-    rejectCount: number;
-    pendingCount: number;
-  }[];
-};
-
 export class NotificationRequestError extends Error {
   constructor(readonly status: number) {
     super('Notification request failed');
@@ -88,8 +75,4 @@ export async function listNotifications(token: string, beforeId?: number, signal
 
 export async function markNotificationRead(token: string, notificationId: number, signal?: AbortSignal) {
   await request(token, `notifications/${notificationId}/read`, 'PUT', signal);
-}
-
-export function getNotificationVoteStatus(token: string, matchRequestId: number, signal?: AbortSignal): Promise<NotificationVoteStatus> {
-  return request(token, `match-requests/${matchRequestId}/vote-status`, 'GET', signal);
 }

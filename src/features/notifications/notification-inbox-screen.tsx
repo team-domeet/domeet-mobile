@@ -10,7 +10,6 @@ import { useTheme } from '@/hooks/use-theme';
 import { ChatRequestError, listChatRooms } from '@/features/chat/chat-api';
 
 import { listNotifications, markNotificationRead, NotificationRequestError, type InboxNotification } from './notification-api';
-import { NotificationVoteSummary } from './notification-vote-summary';
 import { PushPermissionAction } from './push-permission-action';
 import { PushPreferenceAction } from './push-preference-action';
 
@@ -71,6 +70,27 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
     };
   }, [load]));
 
+  // 서버는 진행 중인 투표에만 matchRequestId를, 성사 알림에는 chatRoomId를 준다.
+  // 투표 알림은 투표 화면, 성사 알림은 공식 채팅방으로 바로 열고 나머지는 상세를 보여 준다.
+  async function show(item: InboxNotification, signal: AbortSignal) {
+    if (item.matchRequestId) {
+      router.push({ pathname: '/match-votes/[id]', params: { id: String(item.matchRequestId) } });
+      return;
+    }
+    if (item.type === 'MATCH_SUCCEEDED' && item.chatRoomId) {
+      const rooms = await listChatRooms(token, signal);
+      if (signal.aborted) return;
+      const room = rooms.find((candidate) => candidate.roomId === item.chatRoomId);
+      if (room) {
+        router.push({ pathname: '/chat-rooms/[id]', params: { id: String(room.roomId), roomType: room.roomType, title: room.groupName } });
+        return;
+      }
+      setSelected({ ...item, chatRoomId: null });
+      return;
+    }
+    setSelected(item);
+  }
+
   function open(item: InboxNotification) {
     void run(async (signal) => {
       if (!item.readAt) {
@@ -86,9 +106,9 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
         if (signal.aborted) return;
         const readItem = { ...item, readAt: new Date().toISOString() };
         setItems((previous) => previous.map((entry) => entry.id === item.id ? readItem : entry));
-        setSelected(readItem);
+        await show(readItem, signal);
       } else {
-        setSelected(item);
+        await show(item, signal);
       }
     }, '알림을 열지 못했어요. 다시 시도해 주세요.');
   }
@@ -139,16 +159,7 @@ export function NotificationInboxScreen({ token, onExpired }: Props) {
                 <Link href="/chat" dismissTo><ThemedText type="link">채팅 목록</ThemedText></Link>
               </>
             )}
-            {selected.matchRequestId ? (
-              <>
-                <NotificationVoteSummary key={selected.matchRequestId} token={token}
-                  matchRequestId={selected.matchRequestId} onExpired={onExpired} />
-                <Link href={{ pathname: '/match-votes/[id]', params: { id: String(selected.matchRequestId) } }}>
-                  <ThemedText type="link">매칭 투표 현황 열기</ThemedText>
-                </Link>
-              </>
-            ) :
-              (selected.type === 'MATCH_VOTING_STARTED' || selected.type === 'MATCH_VOTING_REMINDER' || selected.type === 'MATCH_GROUP_UPDATED') && (
+            {(selected.type === 'MATCH_VOTING_STARTED' || selected.type === 'MATCH_VOTING_REMINDER' || selected.type === 'MATCH_GROUP_UPDATED') && (
                 <ThemedText>이 알림에 연결된 투표를 열 수 없어요.</ThemedText>
               )}
             <Button title="알림 목록" onPress={() => setSelected(null)} />
