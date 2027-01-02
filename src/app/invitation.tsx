@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { Redirect, router } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -53,17 +54,26 @@ export default function InvitationScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       {message ? <View style={styles.content}>
-        <Text accessibilityRole="header" style={styles.title}>초대를 열 수 없어요</Text>
-        <Text accessibilityRole="alert" style={styles.detail}>{message}</Text>
+        <View style={styles.center}>
+          <View style={styles.badge}>
+            <Image accessible={false} source={require('@/assets/images/auth/group-join.svg')} style={styles.icon} />
+          </View>
+          <Text accessibilityRole="header" style={styles.title}>초대를 열 수 없어요</Text>
+          <Text accessibilityRole="alert" style={styles.detail}>{message}</Text>
+        </View>
         <SignupPrimaryButton label="홈으로" onPress={() => { setPendingInvitation(null); router.replace('/home'); }} />
-      </View> : <ActivityIndicator style={styles.screen} accessibilityLabel="초대 확인 중" />}
+      </View> : <ActivityIndicator style={styles.loading} accessibilityLabel="초대 확인 중" />}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: SignupColors.background, justifyContent: 'center' },
-  content: { width: '100%', maxWidth: 480, alignSelf: 'center', padding: 20, gap: 12 },
-  title: { fontSize: 22, fontWeight: '700', color: SignupColors.text, letterSpacing: -0.7 },
-  detail: { fontSize: 15, lineHeight: 22, color: SignupColors.secondaryText, marginBottom: 8 },
+  screen: { flex: 1, backgroundColor: SignupColors.background },
+  loading: { flex: 1 },
+  content: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: 20, paddingBottom: 16 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingBottom: 40 },
+  badge: { width: 88, height: 88, borderRadius: 44, backgroundColor: '#FFF4F1', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  icon: { width: 48, height: 48 },
+  title: { fontSize: 22, fontWeight: '700', color: SignupColors.text, letterSpacing: -0.7, textAlign: 'center' },
+  detail: { fontSize: 15, lineHeight: 22, color: SignupColors.secondaryText, textAlign: 'center' },
 });
