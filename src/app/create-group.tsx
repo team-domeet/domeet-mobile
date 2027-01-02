@@ -94,6 +94,8 @@ function CreateGroupForm({ token, onExpired, initial }: FormProps & { initial?: 
     && regions.some((region) => region.value === regionCode) && interestIds.length > 0 && interestIds.length <= maxInterests
     && interestIds.every((id) => interests.some((interest) => interest.value === id));
   const region = regions.find((item) => item.value === regionCode);
+  // 동네 목록을 받기 전에도 수정 중인 그룹의 기존 동네를 보여준다.
+  const regionName = region?.label ?? (initial && regionCode === initial.region.code ? initial.region.name : undefined);
   usePreventRemove(busy && createdId === undefined);
   useEffect(() => () => { request.current?.abort(); request.current = null; }, []);
 
@@ -217,7 +219,7 @@ function CreateGroupForm({ token, onExpired, initial }: FormProps & { initial?: 
         <FieldLabel title="활동 동네" />
         <Pressable accessibilityRole="button" disabled={disabled || !regions.length} style={[styles.input, styles.region]}
           onPress={() => { Keyboard.dismiss(); setChoosingRegion(true); }}>
-          <Text style={[styles.regionName, !region && styles.placeholder]}>{region?.label ?? '동네 선택'}</Text>
+          <Text style={[styles.regionName, !regionName && styles.placeholder]}>{regionName ?? '동네 선택'}</Text>
           <View style={styles.arrow} />
         </Pressable>
       </View>
