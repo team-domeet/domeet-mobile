@@ -9,7 +9,7 @@ import { SignupPrimaryButton } from '@/features/auth/signup-primary-button';
 import { GroupRequestError } from './group-api';
 import { acceptInvitation, type InvitationPreview, previewInvitation, readInvitationToken } from './group-invitation-api';
 
-const errors: Record<string, string> = {
+export const invitationErrors: Record<string, string> = {
   GROUP_INVITATION_NOT_FOUND: '유효하지 않은 초대예요. 링크를 확인해 주세요.',
   GROUP_NOT_FOUND: '더 이상 참여할 수 없는 그룹이에요.',
   GROUP_INVITATION_EXPIRED: '초대가 만료됐어요. 새 링크를 요청해 주세요.',
@@ -70,7 +70,7 @@ export function GroupInvitationSheet({ initialToken, accessToken, onClose, onExp
         await onExpired();
         return;
       }
-      const reason = error instanceof GroupRequestError && error.code ? errors[error.code] : undefined;
+      const reason = error instanceof GroupRequestError && error.code ? invitationErrors[error.code] : undefined;
       if (reason) setPreview(undefined);
       setMessage(reason ?? (preview ? '참여 결과를 확인하지 못했어요. 내 그룹을 확인해 주세요.' : '초대를 확인하지 못했어요. 다시 시도해 주세요.'));
     } finally {
